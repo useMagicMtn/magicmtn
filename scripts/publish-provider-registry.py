@@ -71,7 +71,7 @@ def inspect_package(path):
             raise ValueError('runtime declaration differs from payload')
         if runtime is not None:
             inspect_runtime(archive.extractfile('runtime.tar.gz').read(), runtime)
-        if manifest['protocol_version'] not in (1, 2, 4) or digest(binary) != manifest['sha256']:
+        if manifest['protocol_version'] not in (1, 2, 4, 5) or digest(binary) != manifest['sha256']:
             raise ValueError('invalid protocol or executable digest')
         if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?', manifest['version']):
             raise ValueError('invalid version')

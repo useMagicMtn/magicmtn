@@ -2,7 +2,8 @@
 use anyhow::{Context, Result, ensure};
 use magicmtn_provider_framework::host::{Package, Registry};
 use magicmtn_sdk::plugin::{
-    CREDENTIAL_PROTOCOL_VERSION, DIAGNOSTIC_PROTOCOL_VERSION, PROTOCOL_VERSION,
+    CREDENTIAL_PROTOCOL_VERSION, DIAGNOSTIC_PROTOCOL_VERSION, LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
+    PROTOCOL_VERSION,
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -130,7 +131,10 @@ fn verify_package(bytes: &[u8], name: &str, version: &str, artifact: &Artifact) 
             && package.arch == std::env::consts::ARCH
             && matches!(
                 package.protocol_version,
-                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION | DIAGNOSTIC_PROTOCOL_VERSION
+                PROTOCOL_VERSION
+                    | CREDENTIAL_PROTOCOL_VERSION
+                    | DIAGNOSTIC_PROTOCOL_VERSION
+                    | LOCAL_DIAGNOSTIC_PROTOCOL_VERSION
             ),
         "provider package does not match its Registry identity"
     );

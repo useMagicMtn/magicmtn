@@ -1,9 +1,10 @@
 //! Shared persistent JSON RPC runner for independently packaged providers.
 use anyhow::{Context, Result, anyhow, bail};
 use magicmtn_sdk::plugin::{
-    Capabilities, CredentialSpec, CredentialValues, DIAGNOSTIC_PROTOCOL_VERSION, ErrorCode,
+    Capabilities, CredentialSpec, CredentialValues, ErrorCode, LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
     MANIFEST_VERSION, Operation, Outcome, PROTOCOL_VERSION, ProviderError, ProviderFailure,
     ProviderManifest, ProviderStartupInput, Request, Response, Value, is_credential_protocol,
+    is_diagnostic_protocol,
 };
 use magicmtn_sdk::{
     BoxFuture, InferenceBackend, InferenceDeploymentBackend, SandboxBackend, SearchEngineBackend,
@@ -48,7 +49,7 @@ async fn serve<'a>(
         &mut std::io::stdin().lock(),
         &mut std::io::stdout().lock(),
         provider,
-        PROTOCOL_VERSION,
+        None,
         &manifest,
         dispatch,
     )
@@ -122,7 +123,7 @@ where
                 &mut input,
                 &mut output,
                 provider,
-                startup.protocol_version,
+                Some(startup.protocol_version),
                 &manifest,
                 dispatch,
             )
@@ -235,13 +236,22 @@ async fn serve_io<'a>(
     input: &mut impl BufRead,
     output: &mut impl Write,
     provider: &str,
-    protocol_version: u32,
+    protocol_version: Option<u32>,
     manifest: &ProviderManifest,
     mut dispatch: impl FnMut(Operation) -> BoxFuture<'a, Value>,
 ) -> Result<()> {
+    let mut negotiated = protocol_version;
     while let Some(bytes) = read_frame(input)? {
         let request: Request = serde_json::from_slice(&bytes).context("invalid provider RPC")?;
-        if request.protocol_version != protocol_version || request.provider != provider {
+        let protocol_version = *negotiated.get_or_insert(request.protocol_version);
+        if (manifest.credential.is_none()
+            && !matches!(
+                protocol_version,
+                PROTOCOL_VERSION | LOCAL_DIAGNOSTIC_PROTOCOL_VERSION
+            ))
+            || request.protocol_version != protocol_version
+            || request.provider != provider
+        {
             bail!("provider protocol or identity mismatch");
         }
         let shutdown = matches!(request.operation, Operation::Shutdown);
@@ -274,7 +284,7 @@ async fn serve_io<'a>(
 fn failure_outcome(error: &anyhow::Error, protocol: u32, unsupported: bool) -> Outcome {
     if let Some(failure) = error.downcast_ref::<ProviderFailure>() {
         if failure.validate().is_ok() {
-            return if protocol == DIAGNOSTIC_PROTOCOL_VERSION {
+            return if is_diagnostic_protocol(protocol) {
                 Outcome::Failure(failure.clone())
             } else {
                 // Legacy peers must never receive a new enum variant or fields.
@@ -515,10 +525,12 @@ mod diagnostic_tests {
             },
         };
         let error = anyhow::Error::new(failure.clone()).context("secret context");
-        assert!(matches!(
-            failure_outcome(&error, 4, false),
-            Outcome::Failure(_)
-        ));
+        for protocol in [4, 5] {
+            assert!(matches!(
+                failure_outcome(&error, protocol, false),
+                Outcome::Failure(_)
+            ));
+        }
         let legacy = failure_outcome(&error, 2, false);
         assert!(matches!(legacy, Outcome::Error(_)));
         assert!(
@@ -531,5 +543,63 @@ mod diagnostic_tests {
         let output = failure_outcome(&error, 4, false);
         assert!(matches!(output, Outcome::Error(_)));
         assert!(!serde_json::to_string(&output).unwrap().contains("secret"));
+    }
+    #[test]
+    fn local_negotiation_is_locked_and_rejects_credentialed_protocols() {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let manifest = ProviderManifest {
+                    credential: None,
+                    manifest_version: MANIFEST_VERSION,
+                    provider_version: "1.0.0".into(),
+                    capabilities: Capabilities::inference(vec!["chat".into()]),
+                };
+                for (versions, success) in [
+                    ([1, 1], true),
+                    ([5, 5], true),
+                    ([1, 5], false),
+                    ([5, 1], false),
+                    ([4, 4], false),
+                    ([3, 3], false),
+                ] {
+                    let mut bytes = Vec::new();
+                    for (i, version) in versions.into_iter().enumerate() {
+                        serde_json::to_writer(
+                            &mut bytes,
+                            &Request {
+                                id: i as u64 + 1,
+                                protocol_version: version,
+                                provider: "fixture".into(),
+                                operation: Operation::Describe,
+                            },
+                        )
+                        .unwrap();
+                        bytes.push(b'\n');
+                    }
+                    let mut output = Vec::new();
+                    let result = serve_io(
+                        &mut std::io::Cursor::new(bytes),
+                        &mut output,
+                        "fixture",
+                        None,
+                        &manifest,
+                        |_| Box::pin(async { unreachable!() }),
+                    )
+                    .await;
+                    assert_eq!(result.is_ok(), success);
+                    if success {
+                        for line in output
+                            .split(|b| *b == b'\n')
+                            .filter(|line| !line.is_empty())
+                        {
+                            let reply: Response = serde_json::from_slice(line).unwrap();
+                            assert_eq!(reply.protocol_version, versions[0]);
+                        }
+                    }
+                }
+            });
     }
 }

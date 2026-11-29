@@ -13,17 +13,26 @@ spec.loader.exec_module(publisher)
 
 
 class RegistryReleaseTests(unittest.TestCase):
-    def package(self, root, name='firecracker', version='0.1.0', arch='aarch64', duplicate=False):
+    def package(self, root, name='firecracker', version='0.1.0', arch='aarch64', duplicate=False, protocol=1):
         binary = bytearray(64)
         binary[:6] = b'\x7fELF\x02\x01'
         binary[18:20] = (183).to_bytes(2, 'little')
-        manifest = dict(name=name, version=version, protocol_version=1, os='linux', arch=arch, sha256=publisher.digest(binary))
+        manifest = dict(name=name, version=version, protocol_version=protocol, os='linux', arch=arch, sha256=publisher.digest(binary))
         path = root / 'package.tar.gz'
         with tarfile.open(path, 'w:gz') as archive:
             for name, body in [('package.json', json.dumps(manifest).encode()), ('provider', binary), ('LICENSE', b'license')]+([('provider', binary)] if duplicate else []):
                 info = tarfile.TarInfo(name); info.size = len(body)
                 archive.addfile(info, io.BytesIO(body))
         return path
+
+    def test_diagnostic_protocols_are_admitted_and_reserved_protocol_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            for protocol in (4,5):
+                manifest = publisher.inspect_package(self.package(root, protocol=protocol))
+                self.assertEqual(manifest['protocol_version'],protocol)
+            with self.assertRaisesRegex(ValueError,'invalid protocol'):
+                publisher.inspect_package(self.package(root, protocol=3))
 
     def test_runtime_payload_checksums_and_paths_are_verified(self):
         payload = io.BytesIO()

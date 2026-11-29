@@ -13,6 +13,16 @@ pub const CREDENTIAL_PROTOCOL_VERSION: u32 = 2;
 /// Older hosts reject this package version before starting a workload.
 pub const DIAGNOSTIC_PROTOCOL_VERSION: u32 = 4;
 
+/// Credential-free RPC with bounded, provider-sanitized structured failures.
+pub const LOCAL_DIAGNOSTIC_PROTOCOL_VERSION: u32 = 5;
+
+pub fn is_diagnostic_protocol(version: u32) -> bool {
+    matches!(
+        version,
+        DIAGNOSTIC_PROTOCOL_VERSION | LOCAL_DIAGNOSTIC_PROTOCOL_VERSION
+    )
+}
+
 pub fn is_credential_protocol(version: u32) -> bool {
     matches!(
         version,

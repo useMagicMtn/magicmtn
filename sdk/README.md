@@ -18,4 +18,4 @@ Web search requests include a natural-language `query`, result limit, and domain
 
 Return [`ProviderFailure`](rust/magicmtn-sdk/src/plugin.rs) with a safe message, stable reason, corrective action, and optional upstream status, retry delay, and context. Exclude credentials, prompts, response bodies, and raw exception text.
 
-Set `package.metadata.magicmtn.protocol-version = 4` and use a host supporting v4. The framework preserves the legacy error format for v2 sessions.
+Set `package.metadata.magicmtn.protocol-version` to `4` for credentialed providers or `5` for credential-free providers, and use a host supporting that version. The framework preserves the legacy error format for v1/v2 sessions.

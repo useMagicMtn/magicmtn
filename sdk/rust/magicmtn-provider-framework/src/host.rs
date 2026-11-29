@@ -3,8 +3,9 @@ use super::MAX_MESSAGE_BYTES;
 use anyhow::{Context, Result, bail, ensure};
 use magicmtn_sdk::plugin::{
     CREDENTIAL_PROTOCOL_VERSION, CredentialValues, DIAGNOSTIC_PROTOCOL_VERSION, ErrorCode,
-    MANIFEST_VERSION, Operation, Outcome, PROTOCOL_VERSION, ProviderError, ProviderManifest,
-    ProviderStartup, Request, Response, Value, is_credential_protocol,
+    LOCAL_DIAGNOSTIC_PROTOCOL_VERSION, MANIFEST_VERSION, Operation, Outcome, PROTOCOL_VERSION,
+    ProviderError, ProviderManifest, ProviderStartup, Request, Response, Value,
+    is_credential_protocol, is_diagnostic_protocol,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -238,8 +239,8 @@ impl Connection {
             Outcome::Ok(value) => Ok(value),
             Outcome::Failure(failure) => {
                 ensure!(
-                    self.protocol_version == DIAGNOSTIC_PROTOCOL_VERSION,
-                    "structured failure requires protocol v4"
+                    is_diagnostic_protocol(self.protocol_version),
+                    "structured failure requires protocol v4 or v5"
                 );
                 failure.validate()?;
                 Err(failure.into())
@@ -312,7 +313,11 @@ impl Client {
         ensure!(
             matches!(
                 protocol_version,
-                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION | DIAGNOSTIC_PROTOCOL_VERSION | 3
+                PROTOCOL_VERSION
+                    | CREDENTIAL_PROTOCOL_VERSION
+                    | DIAGNOSTIC_PROTOCOL_VERSION
+                    | LOCAL_DIAGNOSTIC_PROTOCOL_VERSION
+                    | 3
             ),
             "unsupported installed provider protocol"
         );
@@ -471,6 +476,7 @@ impl Registry {
                         PROTOCOL_VERSION
                             | CREDENTIAL_PROTOCOL_VERSION
                             | DIAGNOSTIC_PROTOCOL_VERSION
+                            | LOCAL_DIAGNOSTIC_PROTOCOL_VERSION
                             | 3
                     ),
                 "invalid catalog release"
@@ -770,7 +776,10 @@ impl Registry {
         ensure!(
             matches!(
                 package.protocol_version,
-                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION | DIAGNOSTIC_PROTOCOL_VERSION
+                PROTOCOL_VERSION
+                    | CREDENTIAL_PROTOCOL_VERSION
+                    | DIAGNOSTIC_PROTOCOL_VERSION
+                    | LOCAL_DIAGNOSTIC_PROTOCOL_VERSION
             ),
             "provider platform/protocol is incompatible with this host"
         );
@@ -1186,13 +1195,17 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        for protocol in [CREDENTIAL_PROTOCOL_VERSION, DIAGNOSTIC_PROTOCOL_VERSION] {
+        for protocol in [
+            CREDENTIAL_PROTOCOL_VERSION,
+            DIAGNOSTIC_PROTOCOL_VERSION,
+            LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
+        ] {
             let root = tempfile::tempdir().unwrap();
             let path = root.path().join("provider");
             let manifest = ProviderManifest {
                 manifest_version: MANIFEST_VERSION,
                 provider_version: "0.1.0".into(),
-                credential: Some(CredentialSpec {
+                credential: is_credential_protocol(protocol).then(|| CredentialSpec {
                     fields: vec!["TOKEN".into()],
                 }),
                 capabilities: Capabilities::sandbox(vec![SandboxOperation::Status]),
@@ -1204,7 +1217,7 @@ mod tests {
                 outcome: Outcome::Ok(Value::Description(manifest)),
             })
             .unwrap();
-            let outcome = if protocol == DIAGNOSTIC_PROTOCOL_VERSION {
+            let outcome = if is_diagnostic_protocol(protocol) {
                 Outcome::Failure(ProviderFailure {
                     error: ProviderError {
                         code: ErrorCode::UpstreamUnavailable,
@@ -1253,7 +1266,7 @@ mod tests {
                     )
                     .await
                     .unwrap_err();
-                if protocol == DIAGNOSTIC_PROTOCOL_VERSION {
+                if is_diagnostic_protocol(protocol) {
                     let failure = error.downcast_ref::<ProviderFailure>().unwrap();
                     assert_eq!(failure.diagnostics.retry_after_ms, Some(30000));
                     assert_eq!(failure.diagnostics.upstream_status, Some(429));
@@ -1264,5 +1277,56 @@ mod tests {
                 client.shutdown().await;
             });
         }
+    }
+    #[test]
+    fn fresh_local_diagnostic_packages_install_without_credentials() {
+        let root = tempfile::tempdir().unwrap();
+        let registry = Registry::new(root.path().to_owned()).unwrap();
+        let manifest = ProviderManifest {
+            credential: None,
+            manifest_version: MANIFEST_VERSION,
+            provider_version: "1.0.0".into(),
+            capabilities: magicmtn_sdk::plugin::Capabilities::inference(vec!["chat".into()]),
+        };
+        let reply = serde_json::to_string(&Response {
+            id: 1,
+            protocol_version: LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
+            provider: "fixture".into(),
+            outcome: Outcome::Ok(Value::Description(manifest)),
+        })
+        .unwrap();
+        let executable = format!("#!/bin/sh\nread frame\nprintf '%s\\n' '{reply}'\nread frame\n");
+        let package = Package {
+            runtime: None,
+            name: "fixture".into(),
+            version: "1.0.0".into(),
+            protocol_version: LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
+            os: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+            sha256: digest(executable.as_bytes()),
+        };
+        let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut archive = tar::Builder::new(encoder);
+        for (name, bytes) in [
+            ("package.json", serde_json::to_vec(&package).unwrap()),
+            ("provider", executable.into_bytes()),
+            ("LICENSE", b"fixture".to_vec()),
+        ] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            archive.append_data(&mut header, name, &bytes[..]).unwrap();
+        }
+        let bytes = archive.into_inner().unwrap().finish().unwrap();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let installed = registry.install(&bytes).await.unwrap();
+                assert_eq!(installed.package.protocol_version, 5);
+                assert!(installed.manifest.credential.is_none());
+            });
     }
 }

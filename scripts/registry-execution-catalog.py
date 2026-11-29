@@ -43,9 +43,9 @@ def main():
                 assert hashlib.sha256(binary).hexdigest()==metadata['sha256']==artifact['executable_sha256']
                 executable=root/'provider'; executable.write_bytes(binary); executable.chmod(0o755)
                 protocol = metadata['protocol_version']
-                assert protocol in (1, 2)
+                assert protocol in (1, 2, 4, 5)
                 frame = dict(id=1, protocol_version=protocol, provider=name)
-                if protocol == 2:
+                if protocol in (2, 4):
                     frame.update(credential=None, verify_account=False)
                 else:
                     frame['operation'] = dict(name='describe')
