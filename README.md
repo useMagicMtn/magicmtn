@@ -39,7 +39,7 @@ Run the installer on macOS or Linux.
 curl -fsSL https://magicmtn.ai/install.sh | sh
 ```
 
-The shell installer counts completed installs. To [opt out](documentation/docs/security.md#installation-count), run `curl -fsSL https://magicmtn.ai/install.sh | MAGIC_NO_INSTALL_ANALYTICS=1 sh`.
+The shell installer counts completed installs. To [opt out](documentation/docs/security.md#installation-count), run `curl -fsSL https://magicmtn.ai/install.sh | MAGIC_NO_INSTALL_ANALYTICS=1 sh`. CLI [error reporting](docs/error-reporting.md) is opt-in.
 
 On macOS, you can also use Homebrew.
 
@@ -47,13 +47,13 @@ On macOS, you can also use Homebrew.
 brew install useMagicMtn/tap/magic
 ```
 
-See the [CLI installation guide](https://magicmtn.ai/docs/cli-basics/#install) for more options.
+See the [CLI installation guide](https://magicmtn.ai/docs/cli-basics/#install) for more options, or [install from source](#install-from-source).
 
 ### Run your first local sandbox
 
-Install [Apple Container](https://github.com/apple/container#get-started).
+On Linux, follow the [Modal inference + Firecracker microVMs](documentation/docs/open-source/guides/modal-firecracker.md) guide.
 
-Start Apple Container and install the MagicMtn provider:
+On a Mac, install [Apple Container](https://github.com/apple/container#get-started), then start it and install the MagicMtn provider:
 
 ```sh
 container system start
@@ -75,102 +75,21 @@ magic computer exec "$sandbox_id" -- /bin/echo "hello from the sandbox"
 magic computer terminate "$sandbox_id" --yes
 ```
 
-The command result includes `hello from the sandbox`. Run `magic server stop` when finished. See the [local server guide](docs/local-server.md) for custom images, configuration, and cleanup.
+The command result includes `hello from the sandbox`.
 
-### Add inference with Modal and Pi
+While the server is running, open <http://localhost:1900> to view your computers and images, configure templates, and browse the MCP Catalog. Sign in as `magic` with the dashboard password printed in the terminal. See the [Web UI guide](https://magicmtn.ai/docs/web-ui/) for a tour.
 
-Use Modal for inference while Pi works inside a MagicMtn Canonical [^1] VM on your Apple silicon Mac. MagicMtn manages Pi, the inference connection, and the sandbox lifecycle.
+Run `magic server stop` when finished. See the [local server guide](docs/local-server.md) for custom images, configuration, and cleanup.
 
-#### Install Modal and set up access
+To add inference, follow a guide:
 
-Install the [Modal provider](https://magicmtn.ai/registry/modal) and the Apple Container provider from the MagicMtn Registry:
+- [Modal inference + Apple Container VMs](documentation/docs/open-source/guides/modal-apple-container.md)
+- [Modal inference + Firecracker microVMs](documentation/docs/open-source/guides/modal-firecracker.md)
+- [Ollama inference + Apple Container VMs](documentation/docs/open-source/guides/ollama-apple-container.md)
 
-```sh
-magic provider install modal
-magic provider install apple-container
-```
+### Use MagicMtn Cloud
 
-Create a [Modal workspace API token](https://modal.com/docs/guide/workspaces) with access to manage endpoints and Proxy Tokens. Save it as `modal-credentials.json`:
-
-```json
-{
-  "MODAL_TOKEN_ID": "YOUR_TOKEN_ID",
-  "MODAL_TOKEN_SECRET": "YOUR_TOKEN_SECRET"
-}
-```
-
-Start the local server in its own terminal and keep it open:
-
-```sh
-magic server start
-```
-
-In another terminal, configure Modal:
-
-```sh
-magic provider configure modal --secret-file ./modal-credentials.json
-```
-
-This establishes access to your Modal account. Model selection determines which inference resource MagicMtn provisions; the provider manages its endpoint and credentials.
-
-#### Prepare local isolation with Apple Container
-
-Install [Apple Container](https://github.com/apple/container#get-started) on your Apple silicon Mac, start its runtime, and make the Canonical image available to it:
-
-```sh
-container system start
-magic images prepare canonical --provider apple-container
-```
-
-#### Run MagicMtn-managed Pi
-
-Install [Pi](documentation/docs/coding-agents/pi.md#install-pi), then install the MagicMtn Pi integration and open Pi:
-
-```sh
-magic agents install pi
-pi
-```
-
-In Pi, run `/magic default` and select **Kimi K3** with **Modal** as the inference provider. Run `/magic new` and choose **Apple Container** as the sandbox backend.
-
-MagicMtn starts Pi inside the local VM and routes its model requests to your Modal endpoint.
-
-Example: Ask Pi to work in its isolated workspace:
-
-> Create a Python script in /computer that prints the first 20 Fibonacci numbers, run it, and show me the output.
-
-Press **Ctrl+]** to disconnect while Pi keeps running. Use `/magic view` and choose **Resume** to reconnect, or **Terminate** to delete the workspace when finished.
-
-#### Bonus: isolation with Modal sandboxes
-
-Run the same Pi workflow inside a sandbox in your own Modal account.
-
-Reuse the configured Modal connection and selected model, and make the Canonical image available to Modal:
-
-```sh
-magic images prepare canonical --provider modal
-pi
-```
-
-Keep the same model in `/magic default`. Run `/magic new` and choose **Modal** as the sandbox backend. MagicMtn runs Pi in the Modal sandbox and sends inference requests to the same model endpoint.
-
-Use the same prompt, **Ctrl+]** to disconnect, and `/magic view` to resume or terminate the workspace. After terminating your workspaces, run `magic server stop` to stop the local server.
-
-See the [Modal provider setup guide](https://github.com/useMagicMtn/provider-modal/blob/main/USAGE.md) for account and endpoint configuration.
-
-## Use the MagicMtn Web UI
-
-Start the server with `magic server start`, then open <http://localhost:1900> to view your computers and images, configure templates, and browse the MCP Catalog. Sign in as `magic` with the dashboard password printed in the terminal.
-
-See the [Web UI guide](https://magicmtn.ai/docs/web-ui/) for a tour.
-
-## Using MagicMtn Cloud
-
-Sign up for [MagicMtn Cloud](https://magicmtn.ai/), our managed platform for inference and cloud computers for agents.
-
-### Set up Pi
-
-Install the its Pi extension, and open Pi.
+[MagicMtn Cloud](https://magicmtn.ai/), our managed platform for inference and cloud computers for agents, requires an account. Use [Pi](https://pi.dev/) to run a coding agent in a managed cloud workspace with MagicMtn inference, so it keeps working after you disconnect and you can rejoin later. After you sign up, sign in, install the MagicMtn Pi extension, and open Pi:
 
 ```sh
 magic login
@@ -182,8 +101,6 @@ In Pi, run `/magic new` to start a managed workspace. Press **Ctrl+]** to discon
 
 For OpenCode 2.3.2 or later, sign in with `magic login`, then run `magic agents install opencode`. Hosted and local modes have separate credentials.
 
-CLI [error reporting](docs/error-reporting.md) is opt-in.
-
 ## Install from source
 
 Install Rust 1.100.0 or later and a C/C++ build toolchain (Xcode Command Line Tools on macOS, or GCC and Make on Linux). Download and extract the [source archive](https://github.com/useMagicMtn/magicmtn/archive/refs/heads/main.tar.gz), then run these commands from the extracted repository root:
@@ -193,12 +110,10 @@ cargo install --path cli --locked --bin magic
 magic --version
 ```
 
-Cargo installs `magic` in `~/.cargo/bin`; add that directory to your PATH. To build a provider in a separate project, start with the [provider SDK example](sdk/examples/minimal-provider/README.md).
+Cargo installs `magic` in `~/.cargo/bin`; add that directory to your PATH.
 
 ## Contribute
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to build and test the engine and SDK. Read the [security model](documentation/docs/security.md) for sandbox boundaries and provider trust. Send vulnerability reports through the private channel in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) to build and test the engine and SDK. To build a provider in a separate project, start with the [provider SDK example](sdk/examples/minimal-provider/README.md). Read the [security model](documentation/docs/security.md) for sandbox boundaries and provider trust. Send vulnerability reports through the private channel in [SECURITY.md](SECURITY.md).
 
 MagicMtn is licensed under the [Apache License 2.0](LICENSE).
-
-[^1]: MagicMtn Canonical is the default machine/sandbox image.
