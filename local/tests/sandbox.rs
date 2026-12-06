@@ -85,7 +85,10 @@ async fn request(
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires a disposable PostgreSQL DATABASE_URL"]
+#[cfg_attr(
+    not(feature = "postgres-tests"),
+    ignore = "requires the postgres-tests feature and DATABASE_URL"
+)]
 async fn local_sandbox_survives_restart_and_uses_durable_cleanup(
     pool: PgPool,
 ) -> anyhow::Result<()> {
@@ -228,7 +231,10 @@ async fn exercise_sandbox(mut store: Store, path: Option<&std::path::Path>) -> a
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires a disposable PostgreSQL DATABASE_URL"]
+#[cfg_attr(
+    not(feature = "postgres-tests"),
+    ignore = "requires the postgres-tests feature and DATABASE_URL"
+)]
 async fn initialization_refuses_an_unrelated_database(pool: PgPool) -> anyhow::Result<()> {
     sqlx::query("CREATE TABLE users(id integer)")
         .execute(&pool)
@@ -280,7 +286,10 @@ async fn local_api_requires_a_credential_and_rejects_browser_origins() -> anyhow
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires a disposable PostgreSQL DATABASE_URL"]
+#[cfg_attr(
+    not(feature = "postgres-tests"),
+    ignore = "requires the postgres-tests feature and DATABASE_URL"
+)]
 async fn host_policy_refusal_never_dispatches_a_provider(pool: PgPool) -> anyhow::Result<()> {
     use magicmtn_engine::sandboxes::{ApiError, PolicyFuture, SandboxPolicy, SandboxState};
     struct Refuse {

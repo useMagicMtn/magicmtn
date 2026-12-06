@@ -710,7 +710,10 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires isolated DATABASE_URL and MAGICMTN_TEST_MIGRATIONS"]
+    #[cfg_attr(
+        not(feature = "postgres-tests"),
+        ignore = "requires the postgres-tests feature and host migrations"
+    )]
     async fn expiry_terminates_ttl_sandboxes_and_legacy_cloud_sandboxes(
         pool: PgPool,
     ) -> Result<()> {
@@ -765,7 +768,10 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires isolated DATABASE_URL and MAGICMTN_TEST_MIGRATIONS"]
+    #[cfg_attr(
+        not(feature = "postgres-tests"),
+        ignore = "requires the postgres-tests feature and host migrations"
+    )]
     async fn durable_intent_and_crash_after_removal(pool: PgPool) -> Result<()> {
         migrate(&pool).await?;
         let id = sandbox(&pool).await?;
@@ -807,7 +813,10 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires isolated DATABASE_URL and MAGICMTN_TEST_MIGRATIONS"]
+    #[cfg_attr(
+        not(feature = "postgres-tests"),
+        ignore = "requires the postgres-tests feature and host migrations"
+    )]
     async fn outage_and_unsupported_inspection_preserve_status(pool: PgPool) -> Result<()> {
         migrate(&pool).await?;
         let id = sandbox(&pool).await?;
@@ -847,7 +856,10 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires isolated DATABASE_URL and MAGICMTN_TEST_MIGRATIONS"]
+    #[cfg_attr(
+        not(feature = "postgres-tests"),
+        ignore = "requires the postgres-tests feature and host migrations"
+    )]
     async fn reconciliation_fences_work_and_late_inspection(pool: PgPool) -> Result<()> {
         migrate(&pool).await?;
         let id = sandbox(&pool).await?;
@@ -880,7 +892,10 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires isolated DATABASE_URL and MAGICMTN_TEST_MIGRATIONS"]
+    #[cfg_attr(
+        not(feature = "postgres-tests"),
+        ignore = "requires the postgres-tests feature and host migrations"
+    )]
     async fn concurrent_claims_and_legacy_recovery(pool: PgPool) -> Result<()> {
         migrate(&pool).await?;
         let id = sandbox(&pool).await?;

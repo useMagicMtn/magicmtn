@@ -180,3 +180,82 @@ pub(crate) async fn run(args: Args) -> Result<!> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{extract::State, http::HeaderMap, routing::post, Json, Router};
+    use sha2::{Digest, Sha256};
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    };
+
+    #[tokio::test]
+    async fn runner_executes_pinned_jobs_and_sanitizes_failures() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        #[derive(Clone)]
+        struct Fixture {
+            claims: Arc<AtomicUsize>,
+            results: Arc<Mutex<Vec<Value>>>,
+            pin: Value,
+        }
+        let directory = tempfile::tempdir()?;
+        let executable = directory.path().join("provider");
+        let manifest = json!({"manifest_version":1,"provider_version":"1.0.0","capabilities":{"inference_tasks":[],"sandbox_operations":[],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false}});
+        let script=format!("#!/usr/bin/env python3\nimport json,sys\nfor line in sys.stdin:\n r=json.loads(line)\n value={{'kind':'description','value':json.loads({manifest})}} if r['operation']['name']=='describe' else {{'kind':'done'}}\n print(json.dumps({{'id':r['id'],'protocol_version':r['protocol_version'],'provider':r['provider'],'outcome':{{'ok':value}}}}),flush=True)\n if r['operation']['name']=='shutdown': break\n",manifest=serde_json::to_string(&manifest.to_string())?);
+        std::fs::write(&executable, &script)?;
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700))?;
+        let digest = format!("{:x}", Sha256::digest(script.as_bytes()));
+        let catalog = directory.path().join("catalog.json");
+        std::fs::write(&catalog,json!([{"package":{"name":"fixture","version":"1.0.0","protocol_version":1,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"sha256":digest},"manifest":manifest,"active":true,"executable":executable}]).to_string())?;
+        let state = Fixture {
+            claims: Default::default(),
+            results: Default::default(),
+            pin: json!({"name":"fixture","version":"1.0.0","sha256":digest}),
+        };
+        let app=Router::new().route("/v1/provider-runner/heartbeat",post(||async{Json(json!({"ok":true}))}))
+            .route("/v1/provider-runner/claim",post(|State(s):State<Fixture>,headers:HeaderMap|async move {
+                assert_eq!(headers["authorization"],"Bearer fixture-runner");
+                let index=s.claims.fetch_add(1,Ordering::SeqCst);
+                let mut job=json!({"id":"job","lease_token":"lease","binding":{"pin":s.pin,"configuration":{},"connection_id":"fixture"},"operation":{"name":"describe"}});
+                if index==1 {job["binding"]["pin"]["sha256"]=json!("0".repeat(64));}
+                if index>=2 {job.as_object_mut().unwrap().remove("id");}
+                Json(json!({"job":job}))
+            }))
+            .route("/v1/provider-runner/jobs/job/result",post(|State(s):State<Fixture>,Json(value):Json<Value>|async move {s.results.lock().unwrap().push(value);Json(json!({"ok":true}))})).with_state(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        struct Restore(Option<std::ffi::OsString>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                match self.0.take() {
+                    Some(v) => std::env::set_var("MAGICMTN_PROVIDER_RUNNER_TOKEN", v),
+                    None => std::env::remove_var("MAGICMTN_PROVIDER_RUNNER_TOKEN"),
+                }
+            }
+        }
+        let _restore = Restore(std::env::var_os("MAGICMTN_PROVIDER_RUNNER_TOKEN"));
+        std::env::set_var("MAGICMTN_PROVIDER_RUNNER_TOKEN", "fixture-runner");
+        let error = tokio::time::timeout(
+            Duration::from_secs(10),
+            run(Args {
+                server_url: format!("http://{address}"),
+                catalog,
+            }),
+        )
+        .await?
+        .unwrap_err();
+        assert!(error.to_string().contains("job id missing"));
+        let results = state.results.lock().unwrap();
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0]["outcome"]["ok"]["kind"], "description");
+        assert_eq!(
+            results[1]["outcome"]["error"]["message"],
+            "local provider operation failed; reconcile before retry"
+        );
+        server.abort();
+        Ok(())
+    }
+}

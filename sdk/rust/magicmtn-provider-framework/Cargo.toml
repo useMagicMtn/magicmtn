@@ -43,3 +43,8 @@ features = ["derive"]
 [dependencies.toml]
 version = "0.8.23"
 optional = true
+
+[[test]]
+name = "stdio"
+harness = false
+required-features = ["host"]

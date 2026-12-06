@@ -428,3 +428,302 @@ async fn inventory_http_contract(pool: PgPool) {
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
+
+#[sqlx::test(migrator = "magicmtn_engine::schema::MIGRATOR")]
+async fn editor_drafts_publish_frozen_specs_and_rebase_after_external_changes(pool: PgPool) {
+    use magicmtn_engine::agent::authoring::{self, Prepare};
+    sqlx::raw_sql(include_str!("fixtures/authoring_host.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (model, compute) = inventory(&pool).await;
+    let mut spec = authoring::defaults(&pool).await.unwrap();
+    assert_eq!(spec.default_model_id, Some(model));
+    assert_eq!(spec.default_compute_id, Some(compute));
+    spec.name = "  Reviewer  ".into();
+    spec.instructions = "Review code".into();
+    let id = Uuid::new_v4();
+    let draft = authoring::create(&pool, id, spec).await.unwrap();
+    assert_eq!(draft.document.name, "Reviewer");
+    assert_eq!(
+        authoring::save(&pool, id, draft.generation, draft.document.clone())
+            .await
+            .unwrap()
+            .generation,
+        draft.generation
+    );
+    let mut spec = draft.document.clone();
+    spec.output_guidance = "Find defects".into();
+    let saved = authoring::save(&pool, id, draft.generation, spec.clone())
+        .await
+        .unwrap();
+    assert_eq!(saved.generation, draft.generation + 1);
+    assert_eq!(
+        authoring::save(&pool, id, draft.generation, spec)
+            .await
+            .unwrap_err()
+            .0,
+        StatusCode::CONFLICT
+    );
+    let mut request = Prepare {
+        expected_generation: saved.generation,
+        expected_base_revision_id: None,
+        expected_active_revision_id: None,
+        idempotency_key: "editor-publish".into(),
+        publish: true,
+    };
+    let published = authoring::prepare(&pool, id, request.clone())
+        .await
+        .unwrap();
+    let revision: Uuid = serde_json::from_value(published["revision_id"].clone()).unwrap();
+    assert_eq!(published["active_revision_id"], json!(revision));
+    let frozen: Value =
+        sqlx::query_scalar("SELECT document FROM agent_version_specs WHERE revision_id=$1")
+            .bind(revision)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(frozen["output_guidance"], "Find defects");
+    assert_eq!(
+        authoring::rebase(&pool, id, request.clone())
+            .await
+            .unwrap_err()
+            .0,
+        StatusCode::CONFLICT
+    );
+    request.expected_base_revision_id = Some(revision);
+    request.expected_active_revision_id = Some(revision);
+    let rebased = authoring::rebase(&pool, id, request).await.unwrap();
+    assert_eq!(rebased.base_revision_id, Some(revision));
+    assert!(authoring::issues(&pool, &rebased.document)
+        .await
+        .unwrap()
+        .is_empty());
+    let mut unavailable = rebased.document.clone();
+    unavailable.instructions.clear();
+    unavailable.default_model_id = None;
+    unavailable.default_compute_id = None;
+    assert_eq!(
+        authoring::issues(&pool, &unavailable).await.unwrap().len(),
+        3
+    );
+    unavailable.default_model_id = Some(Uuid::new_v4());
+    unavailable.default_compute_id = Some(Uuid::new_v4());
+    assert_eq!(
+        authoring::issues(&pool, &unavailable).await.unwrap().len(),
+        3
+    );
+    // Reconstruct a draft from the published document, then from a legacy identity.
+    sqlx::query("DELETE FROM agent_drafts WHERE agent_id=$1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        authoring::read(&pool, id).await.unwrap().document,
+        rebased.document
+    );
+    let legacy = Uuid::new_v4();
+    sqlx::query("INSERT INTO harnesses(id,name,workflow,description) VALUES($1,'Legacy','review','Legacy agent')").bind(legacy).execute(&pool).await.unwrap();
+    let seeded = authoring::read(&pool, legacy).await.unwrap();
+    assert_eq!(seeded.document.name, "Legacy");
+    assert_eq!(seeded.document.category, "review");
+    assert_eq!(
+        authoring::read(&pool, Uuid::new_v4()).await.unwrap_err().0,
+        StatusCode::NOT_FOUND
+    );
+    {
+        use magicmtn_engine::agent::execution::{self, Execution, ExecutionContext};
+        let execution_id = Uuid::new_v4();
+        let execution:Execution=serde_json::from_value(json!({"id":execution_id,"harness_id":id,"harness_revision_id":revision,"deployment_id":null,"integration":"fixture","external_trace_id":"trace","initiator_ref":null,"workflow":"interactive","started_at":"2026-01-01T00:00:00Z","created_at":"2026-01-01T00:00:00Z"})).unwrap();
+        let mut context:ExecutionContext=serde_json::from_value(json!({"id":Uuid::new_v4(),"execution_id":execution_id,"sequence":0,"effective_at":"2026-01-01T00:00:00Z","model":{"model":"alpha","provider":"ollama","version":null,"parameters":{}},"available_tools":[],"tools_completeness":"unknown","authorization_context":{"completeness":"unknown","bindings":[]},"environment_refs":[],"created_at":"2026-01-01T00:00:00Z"})).unwrap();
+        context.compute_context = Some(sqlx::types::Json(
+            magicmtn_contracts::compute::ActualCompute {
+                compute_id: compute,
+                backend: "apple-container".into(),
+                binding_ref: "binding:self-apple".into(),
+                configuration: magicmtn_contracts::compute::Configuration { image: None },
+                backend_version: None,
+                image_identity: None,
+                sandbox_id: None,
+                runner_ref: "fixture".into(),
+                completeness: "unknown".into(),
+                provenance: "selected".into(),
+            },
+        ));
+        execution::register_execution(&pool, &execution, &context)
+            .await
+            .unwrap();
+        assert!(execution::append_context(&pool, &context).await.is_err());
+        context.id = Uuid::new_v4();
+        context.sequence = 1;
+        execution::append_context(&pool, &context).await.unwrap();
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM execution_contexts WHERE execution_id=$1")
+                .bind(execution_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(count, 2);
+        context.execution_id = Uuid::new_v4();
+        assert!(execution::register_execution(&pool, &execution, &context)
+            .await
+            .is_err());
+    }
+    // Name-only clients create immutable drafts through the same revision path.
+    let identity = Uuid::new_v4();
+    let head = definition::save_local(
+        &pool,
+        definition::SaveDefinition {
+            harness_id: identity,
+            revision_id: Uuid::new_v4(),
+            expected_base: None,
+            expected_active: None,
+            model_ids: vec![model],
+            compute_selection: Some(ComputeSelection {
+                compute_ids: vec![compute],
+                default_compute_id: compute,
+                refresh_snapshots: false,
+            }),
+            create: Some(definition::CreateDefinition {
+                name: "Legacy form".into(),
+                workflow: "interactive".into(),
+                description: "".into(),
+                system_prompt: "Review code".into(),
+            }),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        definition::save_local(
+            &pool,
+            definition::SaveDefinition {
+                harness_id: identity,
+                revision_id: Uuid::new_v4(),
+                expected_base: Some(head),
+                expected_active: None,
+                model_ids: vec![model],
+                compute_selection: None,
+                create: None
+            }
+        )
+        .await
+        .unwrap(),
+        head
+    );
+}
+
+#[sqlx::test(migrator = "magicmtn_engine::schema::MIGRATOR")]
+async fn agent_http_routes_share_revision_validation_and_legacy_aliases(pool: PgPool) {
+    use axum::{
+        body::{to_bytes, Body},
+        http::Request,
+        Router,
+    };
+    use magicmtn_engine::auth::AuthPolicy;
+    use tower::ServiceExt;
+    async fn send(app: &Router, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes)
+                .unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes))),
+        )
+    }
+    sqlx::raw_sql(include_str!("fixtures/authoring_host.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (model, compute) = inventory(&pool).await;
+    let app: Router = definition::router(definition::ConfigurationState {
+        pool: pool.clone(),
+        auth: AuthPolicy::local(),
+    });
+    assert_eq!(
+        send(&app, "POST", "/v1/agents", json!({})).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let runtime = magicmtn_engine::agent::runtime::interactive_runtime("ubuntu:24.04");
+    let body = json!(CreateRequest {
+        name: "HTTP reviewer".into(),
+        description: None,
+        workflow: "interactive".into(),
+        model_ids: vec![model],
+        compute_ids: vec![compute],
+        default_compute_id: Some(compute),
+        default_model_id: model,
+        system_prompt: "Review code".into(),
+        library_prompt_id: None,
+        runtime_version: runtime.runtime_version,
+        tool_manifest: runtime.tool_manifest,
+        runtime_configuration: runtime.runtime_configuration,
+        activation: Activation::Required,
+        expected_active_revision_id: None,
+        idempotency_key: "http-create".into()
+    });
+    let (status, created) = send(&app, "POST", "/v1/agents", body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    assert_eq!(send(&app, "POST", "/v1/harnesses", body).await.1, created);
+    let id = created["harness_id"].as_str().unwrap();
+    let revision: Uuid = serde_json::from_value(created["revision_id"].clone()).unwrap();
+    for root in ["agents", "harnesses"] {
+        let base = format!("/v1/{root}/{id}");
+        assert_eq!(
+            send(&app, "GET", &format!("{base}/configuration"), json!(null))
+                .await
+                .1["artifact"]["system_prompt"],
+            "Review code"
+        );
+        let save = SaveRequest {
+            expected_base_revision_id: Some(revision),
+            expected_active_revision_id: Some(revision),
+            changes: Changes::default(),
+            activation: Activation::Draft,
+            idempotency_key: format!("{root}-noop"),
+        };
+        assert_eq!(
+            send(&app, "POST", &format!("{base}/configuration"), json!(save))
+                .await
+                .1["outcome"],
+            "unchanged"
+        );
+        let metadata = MetadataRequest {
+            name: "HTTP reviewer".into(),
+            description: None,
+            expected_metadata_generation: 1,
+            idempotency_key: format!("{root}-metadata"),
+        };
+        assert_eq!(
+            send(&app, "PATCH", &base, json!(metadata)).await.1["outcome"],
+            "unchanged"
+        );
+        for action in ["activate", "rollback"] {
+            let request = ActivationRequest {
+                expected_base_revision_id: Some(revision),
+                expected_active_revision_id: Some(revision),
+                revision_id: revision,
+                idempotency_key: format!("{root}-{action}"),
+            };
+            assert_eq!(
+                send(&app, "POST", &format!("{base}/{action}"), json!(request))
+                    .await
+                    .0,
+                StatusCode::OK
+            );
+        }
+    }
+}
