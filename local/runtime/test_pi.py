@@ -5,16 +5,13 @@ import json
 import multiprocessing
 import os
 import pathlib
-import signal
 import shutil
 import subprocess
 import threading
-import sqlite3
 import sys
 import tempfile
 import time
 import unittest
-import urllib.request
 import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent

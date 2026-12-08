@@ -6,7 +6,6 @@ and Pi running in the sandbox.
 """
 import base64
 import fcntl
-import hashlib
 import http.server
 import json
 import os

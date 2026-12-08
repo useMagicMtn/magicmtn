@@ -79,8 +79,7 @@ fn key(k: &str) -> Result<()> {
 }
 fn ids(ids: &mut [Uuid], default: Uuid) -> Result<()> {
     ids.sort_unstable();
-    if ids.is_empty()
-        || ids.iter().any(Uuid::is_nil)
+    if ids.iter().any(Uuid::is_nil)
         || ids.windows(2).any(|a| a[0] == a[1])
         || !ids.contains(&default)
     {
@@ -393,7 +392,6 @@ async fn activate_in(
     expected: Option<Uuid>,
     d: Option<Uuid>,
     active: Option<Uuid>,
-    _operation_key: &str,
 ) -> Result<(Option<Uuid>, Option<Uuid>, Option<&'static str>)> {
     if mode == Activation::Required {
         actor.require("release", h)?;
@@ -596,18 +594,8 @@ pub async fn create(
         .execute(&mut *tx)
         .await
         .map_err(database)?;
-    let (d, active, reason) = activate_in(
-        &mut tx,
-        actor,
-        h,
-        &a,
-        r.activation,
-        None,
-        d,
-        active,
-        &r.idempotency_key,
-    )
-    .await?;
+    let (d, active, reason) =
+        activate_in(&mut tx, actor, h, &a, r.activation, None, d, active).await?;
     let result = response(h, revision, &a, d, active, "created", reason)?;
     receipt(
         &mut tx,
@@ -849,7 +837,6 @@ async fn save_inner(
         r.expected_active_revision_id,
         d,
         active,
-        &r.idempotency_key,
     )
     .await?;
     let result = response(
@@ -939,7 +926,6 @@ pub async fn activate(
         r.expected_active_revision_id,
         d,
         active,
-        &r.idempotency_key,
     )
     .await?;
     let v = response(

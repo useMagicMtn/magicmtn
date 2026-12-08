@@ -210,12 +210,11 @@ pub trait LifecycleProvider: Sync {
     fn call_bound<'a>(
         &'a self,
         _store: &'a Store,
-        binding: Option<&'a crate::provider_connections::Binding>,
+        _binding: Option<&'a crate::provider_connections::Binding>,
         pin: &'a Pin,
         scope: &'a str,
         operation: Operation,
     ) -> BoxFuture<'a, ProviderValue> {
-        let _ = binding;
         self.call(pin, scope, operation)
     }
 }

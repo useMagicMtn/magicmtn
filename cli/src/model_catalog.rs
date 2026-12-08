@@ -147,14 +147,13 @@ pub(crate) fn observe(api: &Api, headers: &HeaderMap) {
     if api.token.is_none() {
         return;
     }
-    let result = (|| -> Result<()> {
+    let _result = (|| -> Result<()> {
         let cache = Cache::at(&crate::configuration::directory()?, api)?;
         if cache.observed().as_deref() != Some(revision) {
             atomic_write(&cache.observed, revision.as_bytes())?;
         }
         Ok(())
     })();
-    let _ = result;
 }
 
 pub(crate) async fn catalog(api: &Api, force: bool) -> Result<Value> {

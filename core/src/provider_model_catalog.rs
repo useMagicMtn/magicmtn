@@ -50,9 +50,7 @@ pub fn validate(models: &[InferenceModel]) -> Result<()> {
             "invalid model name"
         );
         ensure!(
-            model.context_window > 0
-                && model.max_tokens > 0
-                && model.max_tokens <= model.context_window,
+            model.max_tokens > 0 && model.max_tokens <= model.context_window,
             "invalid model limits"
         );
     }
