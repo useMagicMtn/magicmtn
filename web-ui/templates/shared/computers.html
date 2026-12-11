@@ -3,18 +3,20 @@
 {% block breadcrumb %}Compute{% endblock %}
 {% block content %}
 <div class="page-heading"><h1>Computers</h1></div>
-<section class="list-panel" aria-label="Computers">
+<section class="list-panel" id="computer-list" aria-label="Computers" hx-get="/compute/computers" hx-trigger="every 5s" hx-select="#computer-list" hx-swap="outerHTML">
   {% if computers.is_empty() %}
   <div class="agent-row"><p>No computers. Create one with <code>magic computer new</code>.</p></div>
   {% else %}
   {% for computer in computers %}
-  <article class="agent-row"><div class="agent-main">
-    <h3>{{ computer.id }}</h3>
-    <p>{{ computer.status }}{% if !computer.template.is_empty() %} · {{ computer.template.trim_start_matches("image:") }}{% endif %}</p>
+  <article class="agent-row computer-row{% if computer.status != "running" %} computer-row--inactive{% endif %}"><div class="agent-main">
+    <h3><a href="/compute/computers/{{ computer.id }}">{{ computer.id }}</a></h3>
+    <p class="computer-state">{% include "shared/computer_status.html" %}{% if !computer.template.is_empty() %}<span class="computer-image">{{ computer.template.trim_start_matches("image:") }}</span>{% endif %}</p>
     {% if let Some(notes) = computer.notes %}<p>{{ notes }}</p>{% endif %}
-    {% if let Some(created) = computer.created_at %}<p class="row-meta">Created <time datetime="{{ created }}" data-local-time="minute">{{ created }}</time></p>{% endif %}
+    <p class="row-meta">{% if let Some(created) = computer.created_at %}<span>Created <time datetime="{{ created }}" data-local-time="minute">{{ created }}</time></span>{% endif %}{% if let Some(ended) = computer.details.ended_at %}<span>Ended <time datetime="{{ ended }}" data-local-time="minute">{{ ended }}</time>{% if let Some(reason) = computer.end_reason() %} · {{ reason }}{% endif %}</span>{% endif %}{% if let Some(provider) = computer.details.provider %}<span>{{ provider }}</span>{% endif %}</p>
+    {% if computer.pi_session || computer.status == "running" %}{% include "shared/computer_views.html" %}{% endif %}
   </div></article>
   {% endfor %}
   {% endif %}
 </section>
 {% endblock %}
+{% block extensions %}<script src="/static/computer-views.js" defer></script>{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ computer.id }} · Computers · MagicMtn{% endblock %}
+{% block breadcrumb %}Compute{% endblock %}
+{% block content %}
+<a class="back-link" href="/compute/computers">← Computers</a>
+<div class="page-heading"><h1 class="computer-title">{{ computer.id }}</h1></div>
+<div class="computer-detail" id="computer-detail" hx-get="/compute/computers/{{ computer.id }}" hx-trigger="every 5s" hx-select="#computer-detail" hx-swap="outerHTML">
+<section class="list-panel" aria-label="Computer">
+  <dl class="detail-list">
+    <div><dt>Status</dt><dd class="computer-state">{% include "shared/computer_status.html" %}</dd></div>
+    {% if !computer.template.is_empty() %}<div><dt>Image</dt><dd><code>{{ computer.template.trim_start_matches("image:") }}</code></dd></div>{% endif %}
+    {% if let Some(notes) = computer.notes %}<div><dt>Session</dt><dd>{{ notes }}</dd></div>{% endif %}
+    {% if let Some(provider) = computer.details.provider %}<div><dt>Provider</dt><dd>{{ provider }}</dd></div>{% endif %}
+    {% if let Some(created) = computer.created_at %}<div><dt>Created</dt><dd><time datetime="{{ created }}" data-local-time="minute">{{ created }}</time>{% if let Some(by) = computer.created_by() %} · {{ by }}{% endif %}</dd></div>{% endif %}
+    {% if let Some(limit) = computer.time_limit() %}<div><dt>Time limit</dt><dd>{{ limit }}{% if let Some(left) = computer.expires_in() %} · ends in {{ left }}{% endif %}</dd></div>{% endif %}
+    {% if let Some(ended) = computer.details.ended_at %}<div><dt>Ended</dt><dd><time datetime="{{ ended }}" data-local-time="minute">{{ ended }}</time>{% if let Some(reason) = computer.end_reason() %} · {{ reason }}{% endif %}</dd></div>{% endif %}
+    {% if let Some(failure) = computer.failure() %}<div><dt>Failure</dt><dd>{{ failure }}</dd></div>{% endif %}
+    {% if let Some(attempts) = computer.details.cleanup_attempts %}<div><dt>Cleanup</dt><dd>{% if *attempts == 0 %}Termination pending{% else %}Retrying termination · {{ attempts }} attempts{% endif %}</dd></div>{% endif %}
+    {% if let Some(state) = computer.runtime_state %}<div><dt>Provider check</dt><dd>{{ state }}{% if let Some(checked) = computer.runtime_checked_at %} · <time datetime="{{ checked }}" data-local-time="second">{{ checked }}</time>{% endif %}</dd></div>{% endif %}
+    {% if !computer.details.repositories.is_empty() %}<div><dt>Repositories</dt><dd>{% for repository in computer.details.repositories %}<code>{{ repository }}</code>{% if !loop.last %}, {% endif %}{% endfor %}</dd></div>{% endif %}
+  </dl>
+</section>
+{% if computer.pi_session || computer.status == "running" %}
+<section class="list-panel computer-views-section" aria-label="Views">{% include "shared/computer_views.html" %}</section>
+{% endif %}
+</div>
+{% endblock %}
+{% block extensions %}<script src="/static/computer-views.js" defer></script>{% endblock %}

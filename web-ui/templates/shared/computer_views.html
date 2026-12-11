@@ -1,0 +1,21 @@
+{#- Refreshes re-render the buttons from the computer's current status, while
+    hx-preserve keeps each view's contents; computer-views.js then reopens the
+    view that was open if its button still exists. -#}
+<div class="computer-views" data-computer="{{ computer.id }}">
+  <div class="computer-views-bar" role="group" aria-label="Computer views">
+    {% if computer.status == "running" %}<button type="button" class="computer-view-button" data-computer-view="processes" aria-expanded="false" aria-controls="processes-{{ computer.id }}">Processes</button>{% endif %}
+    {% if computer.pi_session %}<button type="button" class="computer-view-button" data-computer-view="output" aria-expanded="false" aria-controls="output-{{ computer.id }}">Live Pi Output</button>{% endif %}
+  </div>
+  <div class="computer-views-panel" hidden>
+    {% if computer.status == "running" %}<div class="computer-processes computer-view" id="processes-{{ computer.id }}" hx-preserve="true" aria-label="Processes" data-processes-url="/compute/computers/{{ computer.id }}/processes" hidden>
+      <p class="computer-processes-summary" aria-live="polite">Reading processes…</p>
+      <div class="computer-processes-scroll">
+        <table class="computer-processes-table">
+          <thead><tr><th scope="col">PID</th><th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Running for</th><th scope="col">Command</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>{% endif %}
+    {% if computer.pi_session %}<pre class="computer-output computer-view" id="output-{{ computer.id }}" hx-preserve="true" tabindex="0" aria-label="Live Pi Output" data-output-url="/compute/computers/{{ computer.id }}/output" hidden></pre>{% endif %}
+  </div>
+</div>

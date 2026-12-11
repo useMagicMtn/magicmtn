@@ -585,7 +585,20 @@ impl Service {
                 .execute(&mut *tx)
                 .await?;
         }
-        result.as_object_mut().unwrap().remove("output");
+        // The dashboard reports a session as working while its terminal is
+        // producing output, so carry the latest output time across ticks.
+        let last_output_at = if output.is_empty() {
+            snapshot["last_output_at"].clone()
+        } else {
+            json!(std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs())
+        };
+        let fields = result
+            .as_object_mut()
+            .context("terminal exchange is not an object")?;
+        fields.remove("output");
+        fields.insert("last_output_at".into(), last_output_at);
         sqlx::query("UPDATE local_pi_sessions SET snapshot=? WHERE id=?")
             .bind(&result)
             .bind(id.to_string())

@@ -416,3 +416,53 @@ body > main { flex: 1; }
 .github-connection-panel select, .github-connection-panel input { max-width: 100%; }
 .github-connection-panel button { margin: 4px 8px 4px 0; }
 .github-connection-panel #connections > div { padding-block: 12px; border-top: 1px solid var(--dashboard-border); }
+
+/* Computers: status, activity, and live Pi output. */
+.computer-row { align-items: center; }
+.computer-row--inactive { opacity: .62; }
+.computer-row--inactive:hover { opacity: 1; }
+.agent-main h3 a:hover { color: var(--accent); }
+.computer-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.computer-image { min-width: 0; overflow-wrap: anywhere; }
+.computer-expiry { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.computer-status { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; line-height: 1.7; white-space: nowrap; }
+.computer-status::before { content: ""; box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.computer-status--running, .computer-status--idle { color: #3fae7c; border-color: color-mix(in srgb, #3fae7c 40%, transparent); }
+.computer-status--working { color: #d99a2b; border-color: color-mix(in srgb, #d99a2b 45%, transparent); background: color-mix(in srgb, #d99a2b 10%, transparent); }
+.computer-status--working::before { animation: computer-pulse 1.2s ease-in-out infinite; }
+.computer-status--idle::before { background: transparent; border: 1px solid currentColor; }
+@keyframes computer-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .computer-status--working::before { animation: none; } }
+.computer-title { font-size: 24px; overflow-wrap: anywhere; }
+/* A fixed bar of view buttons above one fixed-height panel, so opening or
+   switching views never moves the buttons or resizes the row. */
+.computer-views { margin-top: 12px; }
+.computer-views-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.computer-view-button { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
+.computer-view-button::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.computer-view-button[aria-expanded="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.computer-view-button[aria-expanded="true"]::before { transform: rotate(45deg); }
+.computer-view-button:hover { background: var(--soft); }
+.computer-view-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .computer-view-button::before { transition: none; } }
+.computer-views-panel { height: min(60vh, 560px); margin-top: 12px; }
+.computer-views-panel[hidden], .computer-view[hidden] { display: none; }
+.computer-detail > .list-panel + .list-panel { margin-top: 24px; }
+.computer-views-section { padding: 20px 24px; }
+.computer-views-section .computer-views { margin-top: 0; }
+.computer-views-section .computer-views-panel { height: min(70vh, 720px); }
+.computer-processes { display: flex; flex-direction: column; height: 100%; }
+.computer-processes-summary { flex: none; margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.computer-processes-scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.computer-processes-table { width: 100%; border-collapse: collapse; font-family: var(--font-code); font-size: 12px; }
+.computer-processes-table th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 400; text-align: left; white-space: nowrap; }
+.computer-processes-table th, .computer-processes-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.computer-processes-table tr:last-child td { border-bottom: 0; }
+.computer-process-number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.computer-processes-table th:nth-child(-n+4) { text-align: right; }
+.computer-process-command { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.computer-processes-table td { color: var(--muted); }
+.computer-processes-table .computer-process--busy td { color: var(--text); }
+.computer-processes-table .computer-process--busy td:nth-child(2) { color: #d99a2b; }
+.computer-output { box-sizing: border-box; margin: 0; padding: 16px 20px; height: 100%; overflow-x: hidden; overflow-y: auto; border-radius: 8px; background: #0b0d12; color: #d9dee7; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8; }
+.computer-output:empty::before { content: "Waiting for output…"; color: #7d8594; }

@@ -1,0 +1,1 @@
+<span class="computer-status computer-status--{{ computer.status }}">{{ computer.status }}</span>{% if let Some(activity) = computer.activity %}<span class="computer-status computer-status--{{ activity }}">Pi {{ activity }}</span>{% endif %}{% if let Some(left) = computer.expires_in() %}<span class="computer-expiry">Expires in {{ left }}</span>{% endif %}
