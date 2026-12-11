@@ -11,6 +11,7 @@ use std::{
 mod agents;
 mod authentication;
 mod completions;
+mod computer_target;
 mod configuration;
 mod execution;
 mod images;
@@ -24,6 +25,7 @@ mod release;
 mod sandbox_scp;
 mod sandbox_shell;
 mod telemetry;
+mod terminal_ui;
 mod uninstall;
 mod update;
 
@@ -218,6 +220,8 @@ enum ImageCommands {
 
 #[derive(Subcommand)]
 enum ServerCommands {
+    /// Show whether the local server is running, its address, and its computers
+    Status,
     /// Stop the local server after active requests finish
     Stop,
     /// Initialize local state and serve sandbox operations until interrupted
@@ -250,7 +254,7 @@ enum ProviderCommands {
         #[arg(long, value_name = "PACKAGE")]
         file: Option<PathBuf>,
     },
-    /// Configure an installed provider account
+    /// Configure an installed provider account; prompts for missing secrets in a terminal
     Configure {
         name: String,
         #[arg(long, conflicts_with = "secret_file", value_name = "JSON")]
@@ -293,6 +297,9 @@ fn parse_quantity(value: &str) -> Result<serde_json::Value, String> {
 #[derive(Subcommand)]
 enum ComputerCommands {
     /// Create a managed computer, or use an explicit provider image
+    #[command(
+        after_help = "Examples:\n  magic computer new\n  magic computer new --image canonical --provider apple-container --notes my-dev\n  magic computer new --ram 4..8 --vcpu 2"
+    )]
     New {
         /// Guest operating system
         #[arg(long, value_parser = ["linux","windows","macos"], default_value="linux")]
@@ -322,7 +329,11 @@ enum ComputerCommands {
         notes: Option<String>,
     },
     /// Execute a bounded command in a computer
+    #[command(
+        after_help = "Examples:\n  magic computer exec 1a2b3c4d -- /bin/echo hello\n  magic computer exec 1a2b3c4d -- sh -c 'ls /workspace | wc -l'"
+    )]
     Exec {
+        /// Computer ID or prefix
         id: String,
         #[arg(long, default_value_t = 30000, value_parser = clap::value_parser!(u64).range(1..=30000))]
         timeout_ms: u64,
@@ -330,24 +341,43 @@ enum ComputerCommands {
         command: Vec<String>,
     },
     /// Open an interactive shell; exit returns to your terminal
-    Ssh { id: String },
+    #[command(after_help = "Examples:\n  magic computer ssh 1a2b3c4d")]
+    Ssh {
+        /// Computer ID or prefix; defaults to the only running computer
+        id: Option<String>,
+    },
     /// Copy a local file into the computer's default working directory
+    #[command(after_help = "Examples:\n  magic computer scp 1a2b3c4d ./notes.txt")]
     Scp { id: String, file: PathBuf },
     /// List active computers, including those created by agent sessions
+    #[command(
+        after_help = "Examples:\n  magic computer list\n  magic computer list --all\n  magic computer list --format json"
+    )]
     List {
         /// Include all computers regardless of status
         #[arg(long)]
         all: bool,
+        #[arg(long, value_enum, default_value = "human")]
+        format: ShowFormat,
     },
-    /// Show a computer by full UUID or unique prefix
+    /// Show a computer's details
+    #[command(
+        after_help = "Examples:\n  magic computer show            # the only running computer\n  magic computer show 1a2b3c4d --format json"
+    )]
     Show {
-        id: String,
+        /// Computer ID or prefix; defaults to the only running computer
+        id: Option<String>,
         #[arg(long, value_enum, default_value = "human")]
         format: ShowFormat,
     },
     /// Terminate a computer and end any attached sessions
+    #[command(
+        after_help = "Examples:\n  magic computer terminate       # choose from a list\n  magic computer terminate 1a2b3c4d --yes"
+    )]
     Terminate {
-        id: String,
+        /// Computer ID or prefix; choose from a list when omitted
+        #[arg(required_if_eq("yes", "true"))]
+        id: Option<String>,
         /// Skip the confirmation prompt
         #[arg(short, long)]
         yes: bool,
@@ -683,19 +713,98 @@ impl Api {
             bail!("not signed in or session expired; run `magic login` for this server");
         }
         if !status.is_success() {
-            bail!("server returned {status}: {}", response.text().await?);
+            let body = response.text().await?;
+            return Err(ServerError {
+                status,
+                message: server_error_message(status, path, &body),
+            }
+            .into());
         }
         model_catalog::observe(self, response.headers());
         Ok(response.json().await?)
     }
 }
+/// A non-success server response, worded for people. Telemetry reads the
+/// status without copying the message.
+#[derive(Debug)]
+pub(crate) struct ServerError {
+    pub(crate) status: reqwest::StatusCode,
+    message: String,
+}
+impl std::fmt::Display for ServerError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+impl std::error::Error for ServerError {}
+
+/// Explain common failures with a next step; keep the server's words otherwise.
+fn server_error_message(status: reqwest::StatusCode, path: &str, body: &str) -> String {
+    use reqwest::StatusCode;
+    let target = |prefix: &str| {
+        path.strip_prefix(prefix)
+            .and_then(|rest| rest.split('/').next())
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+    };
+    if let Some(id) = target("v1/sandboxes/") {
+        // Other 404s under this path (a missing sub-route) keep the server's words.
+        if status == StatusCode::NOT_FOUND && body.contains("sandbox not found") {
+            return format!(
+                "no computer matches `{id}`; run `magic computer list --all` to see computers"
+            );
+        }
+        if status == StatusCode::CONFLICT && body.contains("ambiguous") {
+            return format!(
+                "more than one computer ID starts with `{id}`; use more characters of the ID"
+            );
+        }
+    }
+    if status == StatusCode::SERVICE_UNAVAILABLE && body.contains("credential unavailable") {
+        return "the provider's credential is unavailable; check it with `magic provider list` and `magic provider verify <name>`".into();
+    }
+    format!("server returned {status}: {body}")
+}
+
+#[cfg(test)]
+#[test]
+fn server_errors_name_the_next_step() {
+    use reqwest::StatusCode;
+    let message = server_error_message(
+        StatusCode::NOT_FOUND,
+        "v1/sandboxes/ab12/exec",
+        "sandbox not found",
+    );
+    assert_eq!(
+        message,
+        "no computer matches `ab12`; run `magic computer list --all` to see computers"
+    );
+    let message = server_error_message(
+        StatusCode::CONFLICT,
+        "v1/sandboxes/ab",
+        "sandbox prefix is ambiguous; use the full UUID",
+    );
+    assert!(
+        message.starts_with("more than one computer ID starts with `ab`"),
+        "{message}"
+    );
+    let message = server_error_message(
+        StatusCode::NOT_FOUND,
+        "v1/sandboxes/ab12/terminal",
+        "Not Found",
+    );
+    assert_eq!(message, "server returned 404 Not Found: Not Found");
+    let message = server_error_message(StatusCode::BAD_REQUEST, "v1/sandboxes", "bad body");
+    assert_eq!(message, "server returned 400 Bad Request: bad body");
+}
+
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
 fn validate_id(id: &str) -> Result<()> {
     anyhow::ensure!(
         !id.is_empty() && id.len() <= 36 && id.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-'),
-        "expected a sandbox UUID or hexadecimal prefix"
+        "expected a computer ID or unique ID prefix"
     );
     Ok(())
 }
@@ -730,6 +839,147 @@ fn print_list(items: &[Value]) {
     }
 }
 
+/// The shortest prefix, at least 8 characters, that identifies each ID among
+/// `all`. The server resolves prefixes against every record, so ended
+/// computers count too.
+fn short_id_length(all: &[Value]) -> usize {
+    let ids: Vec<&str> = all.iter().map(|record| text(record, "id")).collect();
+    (8..36)
+        .find(|&length| {
+            let mut prefixes = std::collections::HashSet::new();
+            ids.iter()
+                .all(|id| prefixes.insert(id.get(..length).unwrap_or(id)))
+        })
+        .unwrap_or(36)
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// A compact age such as `45s`, `3m`, `2h` or `4d`.
+fn age(record: &Value, now_ms: u64) -> String {
+    let Some(created) = record["create_time_ms"].as_u64() else {
+        return text(record, "created_at")
+            .get(..10)
+            .unwrap_or("")
+            .to_owned();
+    };
+    let seconds = now_ms.saturating_sub(created) / 1000;
+    match seconds {
+        0..60 => format!("{seconds}s"),
+        60..3600 => format!("{}m", seconds / 60),
+        3600..86400 => format!("{}h", seconds / 3600),
+        _ => format!("{}d", seconds / 86400),
+    }
+}
+
+/// The image's repository name without registry, namespace or digest.
+fn image_label(record: &Value) -> &str {
+    let image = sandbox_image(record);
+    let image = image.split('@').next().unwrap_or(image);
+    image.rsplit('/').next().unwrap_or(image)
+}
+
+/// One row per computer for the terminal list and the picker. IDs are as
+/// short as they can be while staying unique among `all`.
+fn computer_rows(items: &[Value], all: &[Value], now_ms: u64) -> Vec<Vec<String>> {
+    let length = short_id_length(all);
+    items
+        .iter()
+        .map(|item| {
+            let id = text(item, "id");
+            vec![
+                id.get(..length).unwrap_or(id).to_owned(),
+                text(item, "status").to_owned(),
+                table_cell(text(item, "notes"), 24),
+                table_cell(image_label(item), 24),
+                table_cell(provider_label(item), 20),
+                age(item, now_ms),
+            ]
+        })
+        .collect()
+}
+
+/// `computer show` at a terminal: the details people act on. Everything
+/// else is in `--format json`.
+fn computer_details(record: &Value, now_ms: u64) -> Vec<String> {
+    let mut rows = vec![
+        ("ID", text(record, "id").to_owned()),
+        ("Status", text(record, "status").to_owned()),
+        ("Notes", text(record, "notes").to_owned()),
+        ("Image", image_label(record).to_owned()),
+        ("Provider", provider_label(record).to_owned()),
+        ("Age", age(record, now_ms)),
+        ("Error", text(record, "runtime_error").to_owned()),
+        ("Shut down", text(record, "shutdown_reason").to_owned()),
+    ];
+    rows.retain(|(_, value)| !value.is_empty());
+    let rows: Vec<Vec<String>> = rows
+        .into_iter()
+        .map(|(label, value)| vec![label.to_owned(), value])
+        .collect();
+    terminal_ui::render_table(None, &rows)
+}
+
+#[cfg(test)]
+#[test]
+fn computer_details_leave_out_internal_and_empty_fields() {
+    let record = json!({"id": "1a2b3c4d-1111-4111-8111-111111111111", "status": "running",
+        "provider_id": "magicmtn-session-1a2b", "notes": "", "runtime_error": null,
+        "template": "image:ghcr.io/usemagicmtn/canonical@sha256:abc",
+        "create_time_ms": 1_000_000_u64,
+        "metadata": {"_magicmtn_connection": {"pin": {"name": "apple-container"}}}});
+    assert_eq!(
+        computer_details(&record, 1_000_000 + 120_000),
+        [
+            "ID        1a2b3c4d-1111-4111-8111-111111111111",
+            "Status    running",
+            "Image     canonical",
+            "Provider  apple-container",
+            "Age       2m",
+        ]
+    );
+}
+
+/// The provider a computer runs on, such as `apple-container`.
+fn provider_label(record: &Value) -> &str {
+    record["metadata"]["_magicmtn_connection"]["pin"]["name"]
+        .as_str()
+        .unwrap_or("")
+}
+
+fn terminal_list(items: &[Value], all: &[Value], now_ms: u64) -> String {
+    let header = ["ID", "STATE", "NOTES", "IMAGE", "PROVIDER", "AGE"];
+    let rows = computer_rows(items, all, now_ms);
+    let mut output = terminal_ui::render_table(Some(&header), &rows).join("\n");
+    output.push('\n');
+    output
+}
+
+#[cfg(test)]
+#[test]
+fn terminal_list_uses_short_unique_ids_and_ages() {
+    let all = [
+        json!({"id": "1a2b3c4d-1111-4111-8111-111111111111", "status": "running",
+            "notes": "Pi", "template": "image:ghcr.io/usemagicmtn/canonical@sha256:abc",
+            "create_time_ms": 1_000_000_u64,
+            "metadata": {"_magicmtn_connection": {"pin": {"name": "apple-container"}}}}),
+        json!({"id": "1a2b3c4d-9999-4111-8111-111111111111", "status": "ended"}),
+    ];
+    assert_eq!(short_id_length(&all), 10);
+    assert_eq!(short_id_length(&all[..1]), 8);
+    let output = terminal_list(&all[..1], &all, 1_000_000 + 3 * 3_600_000);
+    assert_eq!(
+        output,
+        "ID          STATE    NOTES  IMAGE      PROVIDER         AGE\n\
+         1a2b3c4d-1  running  Pi     canonical  apple-container  3h\n"
+    );
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -742,7 +992,13 @@ async fn main() -> Result<()> {
         server_url == "https://api.magicmtn.ai" && configuration::error_reporting().unwrap_or(false)
     });
     let sentry = operation.map(|_| telemetry::init());
-    let result = run(cli).await;
+    let result = match run(cli).await {
+        Err(error) if error.is::<terminal_ui::Cancelled>() => {
+            eprintln!("Cancelled.");
+            Ok(())
+        }
+        result => result,
+    };
     if let (Some(operation), Err(error)) = (operation, &result) {
         telemetry::report("magic-cli", operation, error);
     }
@@ -787,6 +1043,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                 )
                 .await
             }
+            ServerCommands::Status => server_status().await,
             ServerCommands::Stop => {
                 let _transition = mode::transition()?;
                 let directory = match mode::running_directory()? {
@@ -987,7 +1244,7 @@ async fn run(mut cli: Cli) -> Result<()> {
         } => {
             anyhow::ensure!(
                 !local || (model.is_none() && pi_connection.is_none()),
-                "local sandboxes use the agent's own inference; omit --model and --pi-connection"
+                "local computers use the agent's own inference; omit --model and --pi-connection"
             );
             anyhow::ensure!(
                 local || image.is_some() || (provider.is_none() && notes.is_none()),
@@ -1025,11 +1282,23 @@ async fn run(mut cli: Cli) -> Result<()> {
             let result = api.request(Method::POST, route, Some(body)).await?;
             let id = text(&result, "id");
             uuid::Uuid::parse_str(id)
-                .context("sandbox creation response did not contain a valid sandbox ID")?;
+                .context("computer creation response did not contain a valid computer ID")?;
             if std::io::stdout().is_terminal() {
-                eprintln!("Sandbox {id} created successfully");
+                eprintln!("Computer {id} created");
             }
             println!("{id}");
+            // People at a terminal get a ready computer and the next steps;
+            // scripts keep the immediate ID-only result.
+            if std::io::stdout().is_terminal() && std::io::stderr().is_terminal() {
+                let id = id.to_owned();
+                if wait_until_running(&api, &id).await? {
+                    let short = terminal_ui::short_id(&id);
+                    eprintln!("Computer {short} is running.");
+                    eprintln!("  Shell:   magic computer ssh {short}");
+                    eprintln!("  Run:     magic computer exec {short} -- <command>");
+                    eprintln!("  Copy in: magic computer scp {short} <file>");
+                }
+            }
         }
         ComputerCommands::Exec {
             id,
@@ -1043,11 +1312,11 @@ async fn run(mut cli: Cli) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&result)?);
             anyhow::ensure!(
                 result["exit_code"] == 0 && result["timed_out"] != true,
-                "sandbox command failed or timed out"
+                "command failed or timed out on the computer"
             );
         }
         ComputerCommands::Ssh { id } => {
-            validate_id(&id)?;
+            let id = computer_target::resolve(&api, id).await?;
             if local {
                 sandbox_shell::run(&api, &id).await?;
             } else {
@@ -1055,24 +1324,39 @@ async fn run(mut cli: Cli) -> Result<()> {
             }
         }
         ComputerCommands::Scp { id, file } => sandbox_scp::run(&api, &id, &file).await?,
-        ComputerCommands::List { all } => {
+        ComputerCommands::List { all, format } => {
             let result = api.request(Method::GET, "v1/sandboxes", None).await?;
-            let items: Vec<_> = result
-                .as_array()
-                .context("invalid sandbox list")?
+            let records = result.as_array().context("invalid computer list")?;
+            let items: Vec<_> = records
                 .iter()
                 .filter(|s| all || s["status"] == "running")
                 .cloned()
                 .collect();
-            print_list(&items);
+            match format {
+                ShowFormat::Json => println!("{}", serde_json::to_string_pretty(&items)?),
+                // Scripts read the original table; people get short IDs.
+                ShowFormat::Human if std::io::stdout().is_terminal() => {
+                    print!("{}", terminal_list(&items, records, now_ms()));
+                    if items.is_empty() {
+                        eprintln!("No running computers. Create one with `magic computer new`.");
+                    }
+                }
+                ShowFormat::Human => print_list(&items),
+            }
         }
         ComputerCommands::Show { id, format } => {
-            validate_id(&id)?;
+            let id = computer_target::resolve(&api, id).await?;
             let result = api
                 .request(Method::GET, &format!("v1/sandboxes/{id}"), None)
                 .await?;
             match format {
                 ShowFormat::Json => println!("{}", serde_json::to_string_pretty(&result)?),
+                ShowFormat::Human if std::io::stdout().is_terminal() => {
+                    for line in computer_details(&result, now_ms()) {
+                        println!("{line}");
+                    }
+                }
+                // Scripts read the original fields.
                 ShowFormat::Human => {
                     for key in [
                         "id",
@@ -1103,18 +1387,18 @@ async fn run(mut cli: Cli) -> Result<()> {
             }
         }
         ComputerCommands::Terminate { id, yes } => {
-            validate_id(&id)?;
+            let id = computer_target::choose(&api, id).await?;
             if !yes {
                 anyhow::ensure!(
                     std::io::stdin().is_terminal(),
-                    "sandbox termination requires confirmation; use --yes in scripts"
+                    "terminating a computer requires confirmation; use --yes in scripts"
                 );
-                if !confirm_sandbox_termination(
-                    &mut std::io::stdin().lock(),
-                    &mut std::io::stderr().lock(),
-                )? {
-                    eprintln!("Termination cancelled.");
-                    return Ok(());
+                let record = api
+                    .request(Method::GET, &format!("v1/sandboxes/{id}"), None)
+                    .await?;
+                let question = format!("Terminate computer {}?", computer_description(&record));
+                if !terminal_ui::yes_no_in_terminal(&question, false)? {
+                    return Err(terminal_ui::Cancelled.into());
                 }
             }
             let result = api
@@ -1134,6 +1418,219 @@ async fn run(mut cli: Cli) -> Result<()> {
     Ok(())
 }
 
+/// The local server's private token is only ever sent over loopback HTTP.
+fn is_loopback_http(url: &reqwest::Url) -> bool {
+    url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+}
+
+#[cfg(test)]
+#[test]
+fn local_token_stays_on_loopback() {
+    for url in [
+        "http://127.0.0.1:1924/",
+        "http://localhost:1924/",
+        "http://[::1]:1924/",
+    ] {
+        assert!(
+            is_loopback_http(&reqwest::Url::parse(url).unwrap()),
+            "{url}"
+        );
+    }
+    for url in [
+        "https://127.0.0.1:1924/",
+        "http://example.com/",
+        "http://10.0.0.1:1924/",
+    ] {
+        assert!(
+            !is_loopback_http(&reqwest::Url::parse(url).unwrap()),
+            "{url}"
+        );
+    }
+}
+
+async fn server_status() -> Result<()> {
+    let directory = match mode::running_directory()? {
+        Some(directory) => directory,
+        None => magicmtn_local::directory()?,
+    };
+    if !magicmtn_local::is_running(&directory)? {
+        println!("Local server: stopped");
+        println!("Directory:    {}", directory.display());
+        println!("Start it with `magic server start`.");
+        return Ok(());
+    }
+    let info = magicmtn_local::connection(&directory)?;
+    println!("Local server: running");
+    println!("API:          {}", info.url);
+    println!("Directory:    {}", directory.display());
+    let mut api = Api::new(&info.url)?;
+    anyhow::ensure!(
+        is_loopback_http(&api.base),
+        "local connection must use loopback HTTP"
+    );
+    api.local = true;
+    api.token = Some(info.token);
+    let computers = api
+        .request(reqwest::Method::GET, "v1/sandboxes", None)
+        .await?;
+    let computers = computers.as_array().context("invalid computer list")?;
+    println!("Computers:    {}", computer_counts(computers));
+    Ok(())
+}
+
+/// Summarize computers by status, for example `2 running, 1 starting`.
+fn computer_counts(computers: &[Value]) -> String {
+    let mut counts = std::collections::BTreeMap::new();
+    for computer in computers.iter().filter(|c| c["status"] != "ended") {
+        *counts
+            .entry(text(computer, "status").to_owned())
+            .or_insert(0) += 1;
+    }
+    if counts.is_empty() {
+        return "none".into();
+    }
+    counts
+        .iter()
+        .map(|(status, count)| format!("{count} {status}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+#[cfg(test)]
+#[test]
+fn computer_counts_skip_ended_computers() {
+    assert_eq!(computer_counts(&[]), "none");
+    let computers = [
+        json!({"status": "running"}),
+        json!({"status": "ended"}),
+        json!({"status": "running"}),
+        json!({"status": "starting"}),
+    ];
+    assert_eq!(computer_counts(&computers), "2 running, 1 starting");
+}
+
+/// Providers report readiness in their own words and case; these match the
+/// statuses the server accepts for execution (`core/src/sandboxes.rs`).
+fn is_ready(status: &str) -> bool {
+    matches!(status.to_ascii_lowercase().as_str(), "running" | "ready")
+}
+
+fn is_starting(status: &str) -> bool {
+    matches!(
+        status.to_ascii_lowercase().as_str(),
+        "" | "creating" | "pending" | "starting"
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn provider_statuses_are_matched_without_case() {
+    for status in ["running", "RUNNING", "ready"] {
+        assert!(is_ready(status) && !is_starting(status), "{status}");
+    }
+    for status in ["", "creating", "PENDING", "STARTING", "starting"] {
+        assert!(is_starting(status) && !is_ready(status), "{status}");
+    }
+    for status in ["ended", "terminating", "failed"] {
+        assert!(!is_ready(status) && !is_starting(status), "{status}");
+    }
+}
+
+/// Wait for a new computer to start. Returns false when it stopped, failed,
+/// or took too long, after saying so.
+async fn wait_until_running(api: &Api, id: &str) -> Result<bool> {
+    use std::time::Duration;
+    wait_until_running_every(api, id, Duration::from_secs(1), Duration::from_secs(300)).await
+}
+
+async fn wait_until_running_every(
+    api: &Api,
+    id: &str,
+    poll: std::time::Duration,
+    limit: std::time::Duration,
+) -> Result<bool> {
+    let started = std::time::Instant::now();
+    let mut announced = false;
+    loop {
+        let record = api
+            .request(reqwest::Method::GET, &format!("v1/sandboxes/{id}"), None)
+            .await?;
+        match text(&record, "status") {
+            status if is_ready(status) => return Ok(true),
+            status if is_starting(status) => {}
+            status => {
+                eprintln!(
+                    "Computer {} is {status}; see `magic computer show {}`.",
+                    terminal_ui::short_id(id),
+                    terminal_ui::short_id(id)
+                );
+                return Ok(false);
+            }
+        }
+        if started.elapsed() > limit {
+            eprintln!(
+                "Computer {} is still starting; check it with `magic computer show {}`.",
+                terminal_ui::short_id(id),
+                terminal_ui::short_id(id)
+            );
+            return Ok(false);
+        }
+        if !announced {
+            eprintln!(
+                "Waiting for computer {} to start…",
+                terminal_ui::short_id(id)
+            );
+            announced = true;
+        }
+        tokio::time::sleep(poll).await;
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn waiting_follows_the_computer_until_it_runs_fails_or_times_out() {
+    use axum::{routing::get, Json, Router};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+    // Each computer reports its statuses in order, then repeats the last one.
+    let polls = std::sync::Arc::new(AtomicUsize::new(0));
+    let counter = polls.clone();
+    let app = Router::new().route(
+        "/v1/sandboxes/:id",
+        get(
+            move |axum::extract::Path(id): axum::extract::Path<String>| {
+                let counter = counter.clone();
+                async move {
+                    let statuses: &[&str] = match &id[..1] {
+                        "1" => &["creating", "PENDING", "RUNNING"],
+                        "2" => &["starting", "failed"],
+                        _ => &["starting"],
+                    };
+                    let call = counter.fetch_add(1, Ordering::SeqCst);
+                    let index = call.min(statuses.len() - 1);
+                    Json(json!({"id": id, "status": statuses[index]}))
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Api::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let (poll, limit) = (Duration::from_millis(5), Duration::from_millis(200));
+    for (id, expected) in [
+        ("11111111-1111-4111-8111-111111111111", true),
+        ("22222222-2222-4222-8222-222222222222", false),
+        ("33333333-3333-4333-8333-333333333333", false),
+    ] {
+        polls.store(0, Ordering::SeqCst);
+        let ready = wait_until_running_every(&api, id, poll, limit)
+            .await
+            .unwrap();
+        assert_eq!(ready, expected, "{id}");
+    }
+    server.abort();
+}
+
 fn sandbox_termination_message(result: &Value) -> String {
     let action = if result["status"] == "ended" {
         "Terminated"
@@ -1142,26 +1639,31 @@ fn sandbox_termination_message(result: &Value) -> String {
     };
     let id = text(result, "id");
     match text(result, "provider_id") {
-        "" => format!("{action} sandbox {id}"),
-        provider_id => format!("{action} sandbox {id} ({provider_id})"),
+        "" => format!("{action} computer {id}"),
+        provider_id => format!("{action} computer {id} ({provider_id})"),
     }
 }
 
-fn confirm_sandbox_termination(
-    input: &mut impl std::io::BufRead,
-    output: &mut impl Write,
-) -> Result<bool> {
-    write!(
-        output,
-        "Are you sure you want to terminate this sandbox? [y/N] "
-    )?;
-    output.flush()?;
-    let mut answer = String::new();
-    input.read_line(&mut answer)?;
-    Ok(matches!(
-        answer.trim().to_ascii_lowercase().as_str(),
-        "y" | "yes"
-    ))
+/// Describe a computer for confirmation prompts, for example
+/// `1a2b3c4d (my-dev, image canonical, running)`.
+fn computer_description(record: &Value) -> String {
+    let id = text(record, "id");
+    let mut details = Vec::new();
+    if !text(record, "notes").is_empty() {
+        details.push(table_cell(text(record, "notes"), 40));
+    }
+    if !image_label(record).is_empty() {
+        details.push(format!("image {}", table_cell(image_label(record), 40)));
+    }
+    if !text(record, "status").is_empty() {
+        details.push(text(record, "status").to_owned());
+    }
+    let short = terminal_ui::short_id(id);
+    if details.is_empty() {
+        short.to_owned()
+    } else {
+        format!("{short} ({})", details.join(", "))
+    }
 }
 
 #[cfg(test)]
@@ -1278,10 +1780,10 @@ fn provider_install_accepts_one_source_and_rejects_the_retired_command() {
 fn sandbox_termination_message_omits_empty_provider_id() {
     let id = "11111111-1111-4111-8111-111111111111";
     for (status, expected) in [
-        ("ended", format!("Terminated sandbox {id}")),
+        ("ended", format!("Terminated computer {id}")),
         (
             "terminating",
-            format!("Termination queued for sandbox {id}"),
+            format!("Termination queued for computer {id}"),
         ),
     ] {
         let mut result = json!({"id": id, "status": status});
@@ -1300,25 +1802,16 @@ fn sandbox_termination_message_omits_empty_provider_id() {
 
 #[cfg(test)]
 #[test]
-fn sandbox_termination_requires_an_explicit_yes() {
-    for (answer, expected) in [
-        ("y\n", true),
-        (" YES \n", true),
-        ("\n", false),
-        ("", false),
-        ("no\n", false),
-        ("anything else\n", false),
-    ] {
-        let mut output = Vec::new();
-        assert_eq!(
-            confirm_sandbox_termination(&mut answer.as_bytes(), &mut output).unwrap(),
-            expected
-        );
-        assert_eq!(
-            output,
-            b"Are you sure you want to terminate this sandbox? [y/N] "
-        );
-    }
+fn computer_description_names_the_computer() {
+    let id = "1a2b3c4d-1111-4111-8111-111111111111";
+    assert_eq!(computer_description(&json!({"id": id})), "1a2b3c4d");
+    assert_eq!(
+        computer_description(&json!({
+            "id": id, "notes": "my-dev", "status": "running",
+            "template": "image:ghcr.io/usemagicmtn/canonical@sha256:abc"
+        })),
+        "1a2b3c4d (my-dev, image canonical, running)"
+    );
 }
 
 #[cfg(test)]

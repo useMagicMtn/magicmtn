@@ -48,7 +48,7 @@ magic provider configure modal --secret-file ./modal-credentials.json
 magic provider configure modal --secret-file ./modal-credentials.json --option app=my-workspaces
 ```
 
-The provider validates the credentials and creates or selects the account resources it needs. Modal defaults to an app named `magicmtn` and saves its immutable app ID. Repeat the command to rotate credentials for the same account. Use `--option KEY=VALUE` for provider-specific setup options; repeat the flag for multiple options. `--secret-string JSON` is an alternative to `--secret-file PATH`. See the [provider credential broker](../open-source/security.md#provider-credential-broker) for how MagicMtn protects and supplies saved credentials.
+The provider validates the credentials and creates or selects the account resources it needs. Modal defaults to an app named `magicmtn` and saves its immutable app ID. Repeat the command to rotate credentials for the same account. Use `--option KEY=VALUE` for provider-specific setup options; repeat the flag for multiple options. `--secret-string JSON` is an alternative to `--secret-file PATH`. Omit both in an interactive terminal to enter each credential field at a prompt without echo. See the [provider credential broker](../open-source/security.md#provider-credential-broker) for how MagicMtn protects and supplies saved credentials.
 
 ## verify
 

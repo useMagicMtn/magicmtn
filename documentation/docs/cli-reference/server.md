@@ -35,6 +35,16 @@ A successful start selects local mode for the CLI and Pi extension. Commands use
 
 Use an ID from `magic computer list` in `magic computer ssh <ID>` to open a shell, then type `exit` to return. Follow [Codex in a local sandbox](../coding-agents/codex.md) to use your ChatGPT subscription and MCP tools.
 
+## status
+
+Check whether the local server is running:
+
+```sh
+magic server status
+```
+
+The command prints the server's address, its local directory, and a count of computers by status. When the server is stopped, it prints the command to start it.
+
 ## Message limits
 
 Create `magicmtn.toml` in the directory where you run `magic server start`:

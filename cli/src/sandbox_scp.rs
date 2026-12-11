@@ -33,14 +33,14 @@ async fn remote(api: &Api, id: Uuid, operation: Value) -> Result<Value> {
     )?;
     ensure!(
         !result.timed_out && !result.truncated && result.exit_code == Some(0),
-        "sandbox file transfer failed: {}",
+        "file copy to the computer failed: {}",
         if result.stderr.is_empty() {
             "execution timed out or returned an incomplete result"
         } else {
             &result.stderr
         }
     );
-    serde_json::from_str(&result.stdout).context("invalid sandbox upload response")
+    serde_json::from_str(&result.stdout).context("invalid computer upload response")
 }
 
 pub(crate) async fn run(api: &Api, id: &str, path: &Path) -> Result<()> {
@@ -60,7 +60,7 @@ pub(crate) async fn run(api: &Api, id: &str, path: &Path) -> Result<()> {
         .request(Method::GET, &format!("v1/sandboxes/{id}"), None)
         .await?;
     let id: Uuid =
-        serde_json::from_value(sandbox["id"].clone()).context("invalid sandbox identity")?;
+        serde_json::from_value(sandbox["id"].clone()).context("invalid computer identity")?;
     let upload: Upload =
         serde_json::from_value(remote(api, id, json!({"action":"begin","name":name})).await?)?;
     let result = copy(api, id, &mut file, &metadata, &upload).await;

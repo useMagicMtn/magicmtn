@@ -310,6 +310,17 @@ pub(crate) async fn configure(
             {
                 b"{}".to_vec()
             }
+            None if std::io::IsTerminal::is_terminal(&std::io::stdin()) => {
+                let fields = &installed.manifest.credential.as_ref().unwrap().fields;
+                let mut values = serde_json::Map::new();
+                for field in fields {
+                    values.insert(
+                        field.clone(),
+                        serde_json::Value::String(read_hidden(field)?),
+                    );
+                }
+                serde_json::to_vec(&values)?
+            }
             None => anyhow::bail!("provide a JSON credential string or file"),
         }
     };
@@ -650,4 +661,44 @@ mod tests {
         runner.unlock().unwrap();
         assert!(crate::configuration::lock_provider_store(directory.path()).is_ok());
     }
+}
+
+/// Read one credential field from the terminal without echoing it, so the
+/// secret stays out of shell history and the screen. Raw mode turns Ctrl+C
+/// into a key press, and the guard restores the terminal on every exit path.
+fn read_hidden(field: &str) -> Result<String> {
+    use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+    use std::io::Write;
+    eprint!("{field}: ");
+    std::io::stderr().flush()?;
+    crossterm::terminal::enable_raw_mode().context("hiding terminal input")?;
+    let restore = std::mem::DropGuard::new((), |()| {
+        let _ = crossterm::terminal::disable_raw_mode();
+        eprintln!();
+    });
+    let mut value = String::new();
+    loop {
+        let Event::Key(key) = event::read().context("reading the credential")? else {
+            continue;
+        };
+        if key.kind == KeyEventKind::Release {
+            continue;
+        }
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        match key.code {
+            KeyCode::Enter => break,
+            KeyCode::Char('c') if control => anyhow::bail!("credential entry cancelled"),
+            KeyCode::Char('d') if control && value.is_empty() => {
+                anyhow::bail!("credential entry cancelled")
+            }
+            KeyCode::Backspace => {
+                value.pop();
+            }
+            KeyCode::Char(character) if !control => value.push(character),
+            _ => {}
+        }
+    }
+    drop(restore);
+    ensure!(!value.is_empty(), "{field} cannot be empty");
+    Ok(value)
 }

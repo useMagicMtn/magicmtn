@@ -2,7 +2,7 @@
 title: Pi
 ---
 
-Manage Pi workspaces and inference connections. Pi commands use full UUIDs for workspace and connection IDs. Commands other than `attach` print their results as JSON.
+Manage Pi workspaces and inference connections. Workspace IDs accept a full UUID or a unique prefix; connection IDs use full UUIDs. In an interactive terminal, `list` and `status` print tables. Other commands except `attach`, and all piped output, print JSON.
 
 ## list
 
@@ -10,7 +10,14 @@ List your Pi workspaces:
 
 ```sh
 magic pi list
+magic pi list --all
 ```
+
+In an interactive terminal, the table shows each workspace's short ID, status, provider, and model name, and hides workspaces that have ended. Piped output is JSON with every workspace.
+
+| Flag | Required | Description |
+| --- | --- | --- |
+| `--all` | No | Include workspaces that have ended in the table. |
 
 ## create
 
@@ -38,13 +45,18 @@ Show the durable agent-session status for a workspace:
 magic pi status <ID>
 ```
 
+In an interactive terminal, the command shows Pi's status, model name, and provider, plus the exit code once Pi has exited and any error. Piped output is JSON with every field.
+
 ## attach
 
 Connect your terminal to Pi in a workspace:
 
 ```sh
 magic pi attach <ID>
+magic pi attach
 ```
+
+Omit the ID to attach to your only active workspace, or choose from a list. If Pi has exited or stopped, the command asks to restart it with its saved conversation, waits for it to start, and then attaches.
 
 An interactive terminal is required. Press **Ctrl+]** to disconnect while leaving the workspace running.
 

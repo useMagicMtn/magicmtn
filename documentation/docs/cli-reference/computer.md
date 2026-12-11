@@ -6,6 +6,12 @@ Create, inspect, and connect to sandboxes. Sandbox IDs accept a full UUID or a u
 
 Commands use Cloud by default. For a [local server](server.md), add `--local`; local mode supports `new`, `exec`, `list`, `show`, and `terminate`.
 
+## Choosing a computer
+
+`show` and `ssh` accept an omitted ID. With one running computer, they use it. Otherwise, an interactive terminal shows the running computers with the same columns as [`list`](#list) and asks you to choose one. Enter anything other than a listed number to cancel.
+
+`terminate` without an ID always asks you to choose, and `terminate --yes` requires an ID.
+
 ## new
 
 Create a Linux computer with 1 vCPU, 1 GiB of RAM, and at least 10 GiB of disk:
@@ -14,7 +20,7 @@ Create a Linux computer with 1 vCPU, 1 GiB of RAM, and at least 10 GiB of disk:
 magic computer new
 ```
 
-The command prints the new sandbox ID to standard output. In Fish, use `read -x` to export it as `devbox`.
+The command prints the new sandbox ID to standard output. In an interactive terminal, it also waits for the computer to start and prints commands to use it. In Fish, use `read -x` to export it as `devbox`.
 
 ```fish
 magic computer new | read -x devbox
@@ -76,11 +82,15 @@ List active sandboxes, including sandboxes created by agent sessions:
 
 ```sh
 magic computer list
+magic computer list --format json
 ```
+
+In an interactive terminal, the list shows short IDs, state, notes, image, provider, and age. Piped output keeps full IDs and creation times. Use `--format json` for scripts.
 
 | Flag | Required | Description |
 | --- | --- | --- |
 | `--all` | No | Include sandboxes in every status. |
+| `--format <FORMAT>` | No | Output format: `human` or `json`. Defaults to `human`. |
 
 ## show
 
@@ -90,6 +100,8 @@ Show details for a sandbox:
 magic computer show <ID>
 magic computer show <ID> --format json
 ```
+
+In an interactive terminal, `show` prints the ID, status, notes, image, provider, and age, plus any error. Use `--format json` for every field. Omit the ID to [choose a computer](#choosing-a-computer).
 
 | Flag | Required | Description |
 | --- | --- | --- |
@@ -102,6 +114,8 @@ Open an interactive shell in a live Cloud sandbox:
 ```sh
 magic computer ssh <ID>
 ```
+
+Omit the ID to [choose a computer](#choosing-a-computer).
 
 For a local server, use [`exec`](#exec) to run commands.
 
@@ -129,7 +143,7 @@ Terminate a sandbox and end its attached sessions:
 magic computer terminate <ID>
 ```
 
-Enter `y` or `yes` to confirm. Press Enter to cancel. For noninteractive use, pass `--yes`.
+The prompt names the sandbox with its notes, image, and status. Enter `y` or `yes` to confirm. Press Enter to cancel. Omit the ID to choose from a list. For noninteractive use, pass `--yes` with an ID.
 
 | Flag | Required | Description |
 | --- | --- | --- |

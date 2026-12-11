@@ -125,7 +125,7 @@ The file is copied to the sandbox's working directory, `/computer` on current Ma
 
 ### Open a shell
 
-List your sandboxes, then connect using a full ID or unique prefix:
+List your sandboxes, then connect using a full ID or unique prefix. With one running sandbox, you can omit the ID:
 
 ```sh
 magic computer list

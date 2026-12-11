@@ -49,7 +49,7 @@ pub(crate) async fn run(api: &Api, id: &str) -> Result<()> {
             values.insert(key.into(), value);
         }
     }
-    eprintln!("Opening local sandbox shell; exit returns to your Mac.");
+    eprintln!("Opening a shell on the computer; exit returns to your terminal.");
     let result = registry
         .call_configured(
             &connection.pin,

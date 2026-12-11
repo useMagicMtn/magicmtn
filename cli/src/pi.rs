@@ -1,5 +1,5 @@
 mod streaming;
-use crate::Api;
+use crate::{terminal_ui, Api};
 use anyhow::{bail, ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use clap::Subcommand;
@@ -37,8 +37,15 @@ pub enum Commands {
         #[arg(long)]
         use_pi: bool,
     },
-    /// List Pi workspaces as JSON
-    List,
+    /// List Pi workspaces; a table at a terminal, JSON otherwise
+    #[command(
+        after_help = "Examples:\n  magic pi list\n  magic pi list --all\n  magic pi list | jq '.workspaces[].id'"
+    )]
+    List {
+        /// Include workspaces that have ended
+        #[arg(long)]
+        all: bool,
+    },
     /// Create a workspace using MagicMtn Canonical
     Create {
         /// MagicMtn model registration for workspace inference
@@ -79,16 +86,39 @@ pub enum Commands {
     Connections,
     /// Revoke gateway access to a connected inference credential
     Disconnect { id: Uuid },
-    /// Read durable agent-session status
-    Status { id: Uuid },
-    /// Stop the agent without deleting the sandbox
-    Stop { id: Uuid },
-    /// Explicitly restart the agent using its saved conversation
-    Restart { id: Uuid },
+    /// Show Pi's status in a workspace
+    #[command(after_help = "Examples:\n  magic pi status 1a2b3c4d")]
+    Status {
+        /// Workspace ID or unique prefix
+        id: String,
+    },
+    /// Stop Pi without deleting the computer
+    #[command(
+        after_help = "Examples:\n  magic pi stop 1a2b3c4d\n  magic pi attach 1a2b3c4d     # restarts Pi, then attaches"
+    )]
+    Stop {
+        /// Workspace ID or unique prefix
+        id: String,
+    },
+    /// Restart Pi using its saved conversation
+    Restart {
+        /// Workspace ID or unique prefix
+        id: String,
+    },
     /// Connect your terminal to Pi inside a workspace; Ctrl+] disconnects
-    Attach { id: Uuid },
-    /// Terminate a workspace and delete its sandbox using durable sandbox cleanup
-    Terminate { id: Uuid },
+    #[command(
+        after_help = "Examples:\n  magic pi attach            # the only workspace, or choose from a list\n  magic pi attach 1a2b3c4d"
+    )]
+    Attach {
+        /// Workspace ID or unique prefix; choose from a list when omitted
+        id: Option<String>,
+    },
+    /// Terminate a workspace and delete its computer
+    #[command(after_help = "Examples:\n  magic pi terminate 1a2b3c4d")]
+    Terminate {
+        /// Workspace ID or unique prefix
+        id: String,
+    },
     /// Issue a short-lived, model-scoped provider configuration for the pi extension
     #[command(hide = true)]
     Inference {
@@ -109,7 +139,7 @@ impl Commands {
             Self::Install => "install",
             Self::Catalog { .. } => "catalog",
             Self::Defaults { .. } => "defaults",
-            Self::List => "list",
+            Self::List { .. } => "list",
             Self::Create { .. } => "create",
             Self::LocalCreate { .. } => "create",
             Self::Connect => "connect",
@@ -208,7 +238,7 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
             file.persist(path).context("saving workspace defaults")?;
             json!({"saved":true})
         }
-        Commands::List => api.request(Method::GET, "v1/pi/workspaces", None).await?,
+        Commands::List { all } => return list_workspaces(api, all).await,
         Commands::Create {
             model,
             pi_connection,
@@ -269,11 +299,9 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
             )
             .await?
         }
-        Commands::Status { id } => {
-            api.request(Method::GET, &format!("v1/pi/workspaces/{id}/session"), None)
-                .await?
-        }
+        Commands::Status { id } => return show_status(api, id).await,
         Commands::Stop { id } => {
+            let id = workspace(api, Some(id)).await?;
             api.request(
                 Method::POST,
                 &format!("v1/pi/workspaces/{id}/stop"),
@@ -282,6 +310,7 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
             .await?
         }
         Commands::Restart { id } => {
+            let id = workspace(api, Some(id)).await?;
             api.request(
                 Method::POST,
                 &format!("v1/pi/workspaces/{id}/restart"),
@@ -289,8 +318,9 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
             )
             .await?
         }
-        Commands::Attach { id } => return attach(api, id).await,
+        Commands::Attach { id } => return resume(api, id).await,
         Commands::Terminate { id } => {
+            let id = workspace(api, Some(id)).await?;
             api.request(
                 Method::POST,
                 &format!("v1/pi/workspaces/{id}/terminate"),
@@ -315,29 +345,219 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
             json!({"reported":true})
         }
     };
-    println!("{}", serde_json::to_string(&result)?);
-    Ok(())
+    print_result(&result)
 }
 
 async fn run_local(api: &Api, command: Commands) -> Result<()> {
     let result = match command {
         Commands::Catalog { refresh } => crate::model_catalog::catalog(api, refresh).await?,
         Commands::Defaults { model: Some(model), use_pi: false } => api.request(Method::POST, "v1/pi/defaults", Some(json!({"model_id":model}))).await?,
-        Commands::List => api.request(Method::GET, "v1/pi/workspaces", None).await?,
+        Commands::List { all } => return list_workspaces(api, all).await,
         Commands::LocalCreate { provider, model, idempotency_key } => {
             let id = idempotency_key.unwrap_or_else(Uuid::new_v4);
             eprintln!("Creating local Pi session {id}");
             api.request(Method::POST, "v1/pi/workspaces", Some(json!({"provider":provider,"model_id":model,"idempotency_key":id}))).await?
         }
-        Commands::Status { id } => api.request(Method::GET, &format!("v1/pi/workspaces/{id}/session"), None).await?,
-        Commands::Stop { id } => api.request(Method::POST, &format!("v1/pi/workspaces/{id}/stop"), Some(json!({}))).await?,
-        Commands::Restart { id } => api.request(Method::POST, &format!("v1/pi/workspaces/{id}/restart"), Some(json!({}))).await?,
-        Commands::Terminate { id } => api.request(Method::POST, &format!("v1/pi/workspaces/{id}/terminate"), Some(json!({}))).await?,
-        Commands::Attach { id } => return attach(api, id).await,
+        Commands::Status { id } => return show_status(api, id).await,
+        Commands::Stop { id } => { let id = workspace(api, Some(id)).await?; api.request(Method::POST, &format!("v1/pi/workspaces/{id}/stop"), Some(json!({}))).await? }
+        Commands::Restart { id } => { let id = workspace(api, Some(id)).await?; api.request(Method::POST, &format!("v1/pi/workspaces/{id}/restart"), Some(json!({}))).await? }
+        Commands::Terminate { id } => { let id = workspace(api, Some(id)).await?; api.request(Method::POST, &format!("v1/pi/workspaces/{id}/terminate"), Some(json!({}))).await? }
+        Commands::Attach { id } => return resume(api, id).await,
         _ => bail!("use /magic default to choose local inference and /magic new to choose the sandbox backend"),
     };
-    println!("{}", serde_json::to_string(&result)?);
+    print_result(&result)
+}
+
+/// `pi list` and `pi status` print tables for people at a terminal. Piped
+/// output, which the Pi extension reads, stays compact JSON.
+/// Results for scripts and the Pi extension: one line of compact JSON.
+fn print_result(result: &Value) -> Result<()> {
+    println!("{}", serde_json::to_string(result)?);
     Ok(())
+}
+
+/// Whether Pi's workspace still exists. Lists and pickers hide the others.
+fn is_active(status: &str) -> bool {
+    !matches!(status, "terminated" | "terminating" | "ended")
+}
+
+/// `pi list`: a table of active workspaces at a terminal, JSON otherwise.
+async fn list_workspaces(api: &Api, all: bool) -> Result<()> {
+    let list = api.request(Method::GET, "v1/pi/workspaces", None).await?;
+    if !std::io::stdout().is_terminal() {
+        return print_result(&list);
+    }
+    let workspaces = list["workspaces"]
+        .as_array()
+        .context("invalid Pi workspace list")?;
+    let shown = workspaces
+        .iter()
+        .filter(|workspace| all || is_active(workspace["status"].as_str().unwrap_or("")));
+    let rows = workspace_rows(shown, workspaces, &models(api).await);
+    let header = ["ID", "STATUS", "PROVIDER", "MODEL"];
+    for line in terminal_ui::render_table(Some(&header), &rows) {
+        println!("{line}");
+    }
+    if workspaces.is_empty() {
+        eprintln!("No Pi workspaces. Start one with /magic new in Pi.");
+    }
+    match workspaces.len() - rows.len() {
+        0 => {}
+        1 => eprintln!("Hidden: 1 workspace that has ended; show it with --all."),
+        hidden => eprintln!("Hidden: {hidden} workspaces that have ended; show them with --all."),
+    }
+    Ok(())
+}
+
+/// `pi status`: the fields people need at a terminal, JSON otherwise.
+async fn show_status(api: &Api, id: String) -> Result<()> {
+    let id = workspace(api, Some(id)).await?;
+    let session = api
+        .request(Method::GET, &format!("v1/pi/workspaces/{id}/session"), None)
+        .await?;
+    if !std::io::stdout().is_terminal() {
+        return print_result(&session);
+    }
+    for line in status_view(&session, &models(api).await) {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+fn status_view(session: &Value, models: &[Value]) -> Vec<String> {
+    let field = |key: &str| session[key].as_str().unwrap_or("").to_owned();
+    let mut rows = vec![
+        vec!["Workspace".to_owned(), terminal_ui::short_id(field("id"))],
+        vec!["Status".to_owned(), field("status")],
+        vec!["Model".to_owned(), model_name(models, &session["model_id"])],
+        vec!["Provider".to_owned(), field("provider")],
+    ];
+    if let Some(code) = session["exit_code"].as_i64() {
+        rows.push(vec!["Exit code".to_owned(), code.to_string()]);
+    }
+    if !field("error_category").is_empty() {
+        rows.push(vec!["Error".to_owned(), field("error_category")]);
+    }
+    terminal_ui::render_table(None, &rows)
+}
+
+/// The model catalog, for display names. A convenience: without it, short
+/// model IDs show.
+async fn models(api: &Api) -> Vec<Value> {
+    match crate::model_catalog::catalog(api, false).await {
+        Ok(catalog) => catalog["models"].as_array().cloned().unwrap_or_default(),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn model_name(models: &[Value], id: &Value) -> String {
+    models
+        .iter()
+        .find(|model| &model["id"] == id)
+        .and_then(|model| model["display_name"].as_str())
+        .map(|name| crate::table_cell(name, 32))
+        .unwrap_or_else(|| terminal_ui::short_id(id.as_str().unwrap_or("")))
+}
+
+/// One row per workspace for the list and the picker. IDs are as short as
+/// they can be while staying unique among `all`, since prefixes are matched
+/// against every workspace.
+fn workspace_rows<'a>(
+    shown: impl IntoIterator<Item = &'a Value>,
+    all: &[Value],
+    models: &[Value],
+) -> Vec<Vec<String>> {
+    let length = crate::short_id_length(all);
+    shown
+        .into_iter()
+        .map(|workspace| {
+            let id = workspace["id"].as_str().unwrap_or("");
+            vec![
+                id.get(..length).unwrap_or(id).to_owned(),
+                workspace["status"].as_str().unwrap_or("").to_owned(),
+                workspace["provider"].as_str().unwrap_or("").to_owned(),
+                model_name(models, &workspace["model_id"]),
+            ]
+        })
+        .collect()
+}
+
+/// Resolve a workspace from a full ID or unique prefix. With no ID, use the
+/// only active workspace or ask in a terminal.
+async fn workspace(api: &Api, id: Option<String>) -> Result<Uuid> {
+    let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    workspace_in(api, id, interactive).await
+}
+
+async fn workspace_in(api: &Api, id: Option<String>, interactive: bool) -> Result<Uuid> {
+    if let Some(full) = id.as_deref().and_then(|id| id.parse::<Uuid>().ok()) {
+        return Ok(full);
+    }
+    if let Some(id) = &id {
+        crate::validate_id(id).context("expected a Pi workspace ID or unique prefix")?;
+    }
+    let list = api.request(Method::GET, "v1/pi/workspaces", None).await?;
+    let workspaces = list["workspaces"]
+        .as_array()
+        .context("invalid Pi workspace list")?;
+    let chosen = match &id {
+        Some(prefix) => match_prefix(workspaces, prefix)?,
+        None => {
+            let active: Vec<&Value> = workspaces
+                .iter()
+                .filter(|workspace| is_active(workspace["status"].as_str().unwrap_or("")))
+                .collect();
+            match active.as_slice() {
+                [] => bail!("no active Pi workspaces; start one with /magic new in Pi"),
+                [only] => {
+                    let id = only["id"].as_str().unwrap_or_default().to_owned();
+                    eprintln!(
+                        "Using Pi workspace {}, the only active workspace",
+                        terminal_ui::short_id(&id)
+                    );
+                    id
+                }
+                _ => {
+                    ensure!(
+                        interactive,
+                        "specify a Pi workspace ID; run `magic pi list` to see workspaces"
+                    );
+                    // The same columns as `magic pi list`, noting which
+                    // workspaces need Pi restarted.
+                    let mut rows =
+                        workspace_rows(active.iter().copied(), workspaces, &models(api).await);
+                    for (row, workspace) in rows.iter_mut().zip(&active) {
+                        if needs_restart(workspace["status"].as_str().unwrap_or("")) {
+                            row.push("(attaching restarts Pi)".to_owned());
+                        }
+                    }
+                    let choices: Vec<(String, String)> = active
+                        .iter()
+                        .map(|workspace| workspace["id"].as_str().unwrap_or_default().to_owned())
+                        .zip(terminal_ui::render_table(None, &rows))
+                        .collect();
+                    terminal_ui::pick_in_terminal("Choose a Pi workspace", &choices)?
+                }
+            }
+        }
+    };
+    chosen.parse().context("invalid Pi workspace ID")
+}
+
+fn match_prefix(workspaces: &[Value], prefix: &str) -> Result<String> {
+    let prefix = prefix.to_ascii_lowercase();
+    let matches: Vec<&str> = workspaces
+        .iter()
+        .filter_map(|workspace| workspace["id"].as_str())
+        .filter(|id| id.starts_with(&prefix))
+        .collect();
+    match matches.as_slice() {
+        [only] => Ok((*only).to_owned()),
+        [] => bail!("no Pi workspace matches `{prefix}`; run `magic pi list` to see workspaces"),
+        _ => bail!(
+            "more than one Pi workspace ID starts with `{prefix}`; use more characters of the ID"
+        ),
+    }
 }
 
 pub(crate) fn defaults_path(api: &Api, catalog: &Value) -> Result<PathBuf> {
@@ -416,6 +636,78 @@ pub(crate) async fn managed_creation_body(
     }
     crate::configuration::creation_body(body)
 }
+/// Pi has stopped inside the workspace, so attaching would only replay its
+/// last screen. The Pi extension's Resume restarts it first; so does attach.
+fn needs_restart(status: &str) -> bool {
+    matches!(status, "exited" | "stopped")
+}
+
+/// Attach to a workspace, restarting Pi first when it has exited or stopped.
+async fn resume(api: &Api, id: Option<String>) -> Result<()> {
+    let id = workspace(api, id).await?;
+    let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    ensure_running(api, id, interactive, Duration::from_millis(500), |status| {
+        let question = format!(
+            "Pi has {status} in {}. Restart it and attach?",
+            terminal_ui::short_id(id)
+        );
+        terminal_ui::yes_no_in_terminal(&question, true)
+    })
+    .await?;
+    attach(api, id).await
+}
+
+/// Make sure Pi is running in the workspace, restarting it if the person
+/// agrees; `ask` receives Pi's current status.
+async fn ensure_running(
+    api: &Api,
+    id: Uuid,
+    interactive: bool,
+    poll: Duration,
+    ask: impl FnOnce(&str) -> Result<bool>,
+) -> Result<()> {
+    let path = format!("v1/pi/workspaces/{id}/session");
+    let session = api.request(Method::GET, &path, None).await?;
+    let status = session["status"].as_str().unwrap_or("").to_owned();
+    if !needs_restart(&status) {
+        return Ok(());
+    }
+    ensure!(
+        interactive,
+        "Pi has {status} in workspace {}; run `magic pi restart {}`, then attach",
+        terminal_ui::short_id(id),
+        terminal_ui::short_id(id)
+    );
+    if !ask(&status)? {
+        return Err(terminal_ui::Cancelled.into());
+    }
+    api.request(
+        Method::POST,
+        &format!("v1/pi/workspaces/{id}/restart"),
+        Some(json!({})),
+    )
+    .await?;
+    eprintln!("Restarting Pi in {}…", terminal_ui::short_id(id));
+    let started = Instant::now();
+    loop {
+        let session = api.request(Method::GET, &path, None).await?;
+        match session["status"].as_str().unwrap_or("") {
+            "running" => return Ok(()),
+            "" | "starting" | "pending" => {}
+            status => bail!(
+                "Pi is {status} after restarting; see `magic pi status {}`",
+                terminal_ui::short_id(id)
+            ),
+        }
+        ensure!(
+            started.elapsed() < Duration::from_secs(120),
+            "Pi is still starting; try `magic pi attach {}` again shortly",
+            terminal_ui::short_id(id)
+        );
+        tokio::time::sleep(poll).await;
+    }
+}
+
 async fn attach(api: &Api, id: Uuid) -> Result<()> {
     terminal(
         api,
@@ -429,7 +721,7 @@ pub(crate) async fn sandbox_shell(api: &Api, id: &str) -> Result<()> {
     terminal(
         api,
         &format!("v1/sandboxes/{id}/terminal"),
-        &format!("sandbox {id}"),
+        &format!("computer {id}"),
     )
     .await
 }
@@ -440,7 +732,7 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
         "this command requires an interactive terminal"
     );
     let (cols, rows) = crossterm::terminal::size()?;
-    eprintln!("Connecting {label} (Ctrl+] disconnects; the sandbox remains running)…");
+    eprintln!("Connecting {label} (Ctrl+] disconnects; the computer keeps running)…");
     let attached = api
         .request(Method::POST, path, Some(json!({"cols":cols,"rows":rows,"error_reporting":crate::configuration::error_reporting()?})))
         .await?;
@@ -653,6 +945,238 @@ mod tests {
             clap::error::ErrorKind::MissingRequiredArgument
         );
     }
+    const ONE: &str = "1a2b3c4d-1111-4111-8111-111111111111";
+    const TWO: &str = "1a2b3c4d-2222-4111-8111-111111111111";
+    const DONE: &str = "9f8e7d6c-1111-4111-8111-111111111111";
+
+    async fn fake_server(workspaces: Value) -> (Api, tokio::task::JoinHandle<()>) {
+        use axum::{routing::get, Json, Router};
+        let app = Router::new().route(
+            "/v1/pi/workspaces",
+            get(move || async move { Json(json!({"workspaces": workspaces})) }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = Api::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (api, server)
+    }
+
+    #[tokio::test]
+    async fn workspaces_resolve_from_ids_prefixes_or_the_only_active_one() {
+        let (api, server) = fake_server(json!([
+            {"id": ONE, "status": "running"},
+            {"id": DONE, "status": "terminated"},
+        ]))
+        .await;
+        let full = workspace_in(&api, Some(TWO.into()), false).await.unwrap();
+        assert_eq!(full.to_string(), TWO, "a full ID needs no lookup");
+        let prefix = workspace_in(&api, Some("9F8E".into()), false)
+            .await
+            .unwrap();
+        assert_eq!(prefix.to_string(), DONE);
+        let only = workspace_in(&api, None, false).await.unwrap();
+        assert_eq!(
+            only.to_string(),
+            ONE,
+            "terminated workspaces are not attached"
+        );
+        let invalid = workspace_in(&api, Some("xyz".into()), false)
+            .await
+            .unwrap_err();
+        assert!(invalid.to_string().contains("Pi workspace ID"), "{invalid}");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn choosing_among_workspaces_needs_a_terminal() {
+        let (api, server) = fake_server(json!([
+            {"id": ONE, "status": "running"},
+            {"id": TWO, "status": "stopped"},
+        ]))
+        .await;
+        let error = workspace_in(&api, None, false).await.unwrap_err();
+        assert!(
+            error.to_string().starts_with("specify a Pi workspace ID"),
+            "{error}"
+        );
+        server.abort();
+        let (api, server) = fake_server(json!([{"id": DONE, "status": "terminated"}])).await;
+        let error = workspace_in(&api, None, true).await.unwrap_err();
+        assert!(
+            error.to_string().contains("no active Pi workspaces"),
+            "{error}"
+        );
+        server.abort();
+    }
+
+    #[test]
+    fn status_shows_what_people_need() {
+        let model = "cec34cb3-7824-5a10-31f4-339d654c59e8";
+        let models = [json!({"id": model, "display_name": "Inkling NVFP4"})];
+        let session = json!({"id": ONE, "status": "exited", "exit_code": 1,
+            "error_category": null, "generation": 2, "sandbox_id": ONE,
+            "model_id": model, "provider": "apple-container", "desired": "running"});
+        assert_eq!(
+            status_view(&session, &models),
+            [
+                "Workspace  1a2b3c4d",
+                "Status     exited",
+                "Model      Inkling NVFP4",
+                "Provider   apple-container",
+                "Exit code  1",
+            ]
+        );
+        let failed = json!({"id": ONE, "status": "failed", "error_category": "provider"});
+        assert!(status_view(&failed, &[]).contains(&"Error      provider".to_owned()));
+    }
+
+    /// A fake server for one workspace whose session reports `before` until
+    /// it is restarted, then `after`. Returns the API and the restart count.
+    async fn restartable(
+        before: &'static str,
+        after: &'static str,
+    ) -> (
+        Api,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use axum::{
+            routing::{get, post},
+            Json, Router,
+        };
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+        let restarts = Arc::new(AtomicUsize::new(0));
+        let (seen, done) = (restarts.clone(), restarts.clone());
+        let app = Router::new()
+            .route(
+                "/v1/pi/workspaces/:id/session",
+                get(move || {
+                    let status = if seen.load(Ordering::SeqCst) == 0 {
+                        before
+                    } else {
+                        after
+                    };
+                    async move { Json(json!({"status": status})) }
+                }),
+            )
+            .route(
+                "/v1/pi/workspaces/:id/restart",
+                post(move || {
+                    done.fetch_add(1, Ordering::SeqCst);
+                    async { Json(json!({"status": "starting"})) }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = Api::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (api, restarts, server)
+    }
+
+    #[tokio::test]
+    async fn attach_restarts_exited_pi_only_with_consent() {
+        use std::sync::atomic::Ordering;
+        let id: Uuid = ONE.parse().unwrap();
+        let poll = Duration::from_millis(5);
+
+        let (api, restarts, server) = restartable("running", "running").await;
+        ensure_running(&api, id, false, poll, |_| unreachable!())
+            .await
+            .unwrap();
+        assert_eq!(
+            restarts.load(Ordering::SeqCst),
+            0,
+            "running Pi is attached as is"
+        );
+        server.abort();
+
+        let (api, restarts, server) = restartable("exited", "running").await;
+        let error = ensure_running(&api, id, false, poll, |_| unreachable!())
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("magic pi restart 1a2b3c4d"),
+            "{error}"
+        );
+        let declined = ensure_running(&api, id, true, poll, |_| Ok(false)).await;
+        assert!(declined.unwrap_err().is::<terminal_ui::Cancelled>());
+        assert_eq!(
+            restarts.load(Ordering::SeqCst),
+            0,
+            "no restart without consent"
+        );
+        let mut asked = String::new();
+        let ready = ensure_running(&api, id, true, poll, |status| {
+            asked = status.to_owned();
+            Ok(true)
+        });
+        ready.await.unwrap();
+        assert_eq!(
+            (asked.as_str(), restarts.load(Ordering::SeqCst)),
+            ("exited", 1)
+        );
+        server.abort();
+
+        let (api, _, server) = restartable("stopped", "failed").await;
+        let error = ensure_running(&api, id, true, poll, |_| Ok(true))
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("Pi is failed after restarting"),
+            "{error}"
+        );
+        server.abort();
+    }
+
+    #[test]
+    fn workspaces_show_model_names_when_the_catalog_has_them() {
+        let model = "cec34cb3-7824-5a10-31f4-339d654c59e8";
+        let workspaces = [
+            json!({"id": ONE, "status": "exited", "model_id": model}),
+            json!({"id": DONE, "status": "exited", "model_id": "abcdef12-0000-4000-8000-000000000000"}),
+        ];
+        let models = [json!({"id": model, "display_name": "Inkling NVFP4"})];
+        let rows = workspace_rows(&workspaces, &workspaces, &models);
+        assert_eq!(rows[0][3], "Inkling NVFP4");
+        assert_eq!(rows[1][3], "abcdef12", "unknown models keep their short ID");
+    }
+
+    #[test]
+    fn workspace_prefixes_must_be_unique() {
+        let workspaces = [
+            json!({"id": "1a2b3c4d-1111-4111-8111-111111111111"}),
+            json!({"id": "1a2b3c4d-2222-4111-8111-111111111111"}),
+            json!({"id": "9f8e7d6c-1111-4111-8111-111111111111"}),
+        ];
+        assert_eq!(
+            match_prefix(&workspaces, "9F8E").unwrap(),
+            "9f8e7d6c-1111-4111-8111-111111111111"
+        );
+        assert!(match_prefix(&workspaces, "1a2b")
+            .unwrap_err()
+            .to_string()
+            .contains("more than one"));
+        assert!(match_prefix(&workspaces, "0000")
+            .unwrap_err()
+            .to_string()
+            .contains("no Pi workspace"));
+    }
+
+    #[test]
+    fn workspace_rows_use_short_unique_ids() {
+        let workspaces = [
+            json!({"id": "1a2b3c4d-1111-4111-8111-111111111111", "status": "running",
+            "provider": "apple-container", "model_id": "abcdef12-0000-4000-8000-000000000000"}),
+            json!({"id": "1a2b3c4d-2222-4111-8111-111111111111", "status": "terminated"}),
+        ];
+        assert_eq!(
+            workspace_rows(&workspaces[..1], &workspaces, &[]),
+            [["1a2b3c4d-1", "running", "apple-container", "abcdef12"]]
+        );
+    }
+
     #[test]
     fn detach_handles_terminal_keyboard_protocols() {
         for sequence in [
