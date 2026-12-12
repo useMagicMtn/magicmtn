@@ -35,7 +35,7 @@ pub(super) async fn bootstrap(State(h): State<Host>) -> Web<Json<Value>> {
         .fetch_one(&mut *tx)
         .await
         .map_err(storage)?;
-    let url = if empty {
+    let url = if empty && h.provider.is_none() {
         ticket(&mut tx, &h.origin, "", Role::Admin, "setup").await?
     } else {
         format!("{}/auth/login", h.origin)
@@ -244,6 +244,14 @@ pub(super) async fn manage(
         .await
         .map_err(storage)?
         .ok_or(DENIED)?;
+    if h.provider.is_some()
+        && matches!(
+            input,
+            Action::Invite { .. } | Action::Reset { .. } | Action::Role { .. }
+        )
+    {
+        return Err(DENIED);
+    }
     let result = match input {
         Action::List => sqlx::query_scalar::<_, Value>(
             "SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY email),'[]')
@@ -346,6 +354,9 @@ pub(super) async fn recover(
     State(h): State<Host>,
     Json(input): Json<Recovery>,
 ) -> Web<Json<Value>> {
+    if h.provider.is_some() {
+        return Err(DENIED);
+    }
     let mut tx = h.pool.begin().await.map_err(storage)?;
     lock(&mut tx).await?;
     let result = reset(&mut tx, &h.origin, &input.email).await?;
