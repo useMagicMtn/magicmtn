@@ -1,5 +1,5 @@
 {
-  "checksum": "4054b708f058ba42e142ab0a5d5f94560a22e6b6fddea582869f51dea251c6ee",
+  "checksum": "e8fbb04eb63f9f6b7fefbc59cbe5b0c66741180f0fcdcea34fd06f3dd498f7c1",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -20,6 +20,9 @@
     "cfg(all(any(target_os = \"linux\", target_os = \"android\"), any(rustix_use_libc, miri, not(all(target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\")))))))": [],
     "cfg(all(any(target_os = \"linux\", target_os = \"android\"), not(any(all(target_os = \"linux\", target_env = \"\"), getrandom_backend = \"custom\", getrandom_backend = \"linux_raw\", getrandom_backend = \"rdrand\", getrandom_backend = \"rndr\"))))": [
       "aarch64-unknown-linux-gnu",
+      "x86_64-unknown-linux-gnu"
+    ],
+    "cfg(all(not(curve25519_dalek_backend = \"fiat\"), not(curve25519_dalek_backend = \"serial\"), target_arch = \"x86_64\"))": [
       "x86_64-unknown-linux-gnu"
     ],
     "cfg(all(not(rustix_use_libc), not(miri), target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\"))))": [
@@ -98,6 +101,7 @@
       "aarch64-unknown-linux-gnu",
       "x86_64-unknown-linux-gnu"
     ],
+    "cfg(curve25519_dalek_backend = \"fiat\")": [],
     "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))": [
       "aarch64-apple-darwin",
       "aarch64-unknown-linux-gnu",
@@ -113,7 +117,11 @@
       "aarch64-unknown-linux-gnu",
       "x86_64-unknown-linux-gnu"
     ],
+    "cfg(not(target_has_atomic = \"ptr\"))": [],
     "cfg(target_arch = \"wasm32\")": [],
+    "cfg(target_arch = \"x86_64\")": [
+      "x86_64-unknown-linux-gnu"
+    ],
     "cfg(target_os = \"android\")": [],
     "cfg(target_os = \"haiku\")": [],
     "cfg(target_os = \"hermit\")": [],
@@ -1240,6 +1248,72 @@
       ],
       "version": "0.4.5"
     },
+    "base16ct 0.2.0": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc"
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "base16ct",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "base16ct",
+      "package_url": "https://github.com/RustCrypto/formats/tree/master/base16ct",
+      "repository": {
+        "Http": {
+          "sha256": "4c7f02d4ea65f2c1853089ffd8d2787bdbc63de2f0d29dedbcf8ccdfa0ccd4cf",
+          "url": "https://static.crates.io/crates/base16ct/0.2.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "base16ct",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.2.0"
+    },
+    "base64 0.21.7": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "default",
+          "std"
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "base64",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "base64",
+      "package_url": "https://github.com/marshallpierce/rust-base64",
+      "repository": {
+        "Http": {
+          "sha256": "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567",
+          "url": "https://static.crates.io/crates/base64/0.21.7/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "base64",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.21.7"
+    },
     "base64 0.22.1": {
       "common_attrs": {
         "crate_features": [
@@ -1512,6 +1586,35 @@
         }
       ],
       "version": "0.12.1"
+    },
+    "bs58 0.5.1": {
+      "common_attrs": {
+        "edition": "2021"
+      },
+      "library_target_name": "bs58",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "bs58",
+      "package_url": "https://github.com/Nullus157/bs58-rs",
+      "repository": {
+        "Http": {
+          "sha256": "bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4",
+          "url": "https://static.crates.io/crates/bs58/0.5.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "bs58",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.5.1"
     },
     "bumpalo 3.20.3": {
       "common_attrs": {
@@ -2168,6 +2271,35 @@
       ],
       "version": "4.6.9"
     },
+    "const-oid 0.9.6": {
+      "common_attrs": {
+        "edition": "2021"
+      },
+      "library_target_name": "const_oid",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "const-oid",
+      "package_url": "https://github.com/RustCrypto/formats/tree/master/const-oid",
+      "repository": {
+        "Http": {
+          "sha256": "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8",
+          "url": "https://static.crates.io/crates/const-oid/0.9.6/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "const_oid",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.9.6"
+    },
     "convert_case 0.10.0": {
       "common_attrs": {
         "deps": [
@@ -2700,6 +2832,58 @@
       ],
       "version": "0.9.1"
     },
+    "crypto-bigint 0.5.5": {
+      "common_attrs": {
+        "crate_features": [
+          "generic-array",
+          "rand_core",
+          "zeroize"
+        ],
+        "deps": [
+          {
+            "id": "generic-array 0.14.7",
+            "target": "generic_array"
+          },
+          {
+            "id": "rand_core 0.6.4",
+            "target": "rand_core"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          },
+          {
+            "id": "zeroize 1.9.0",
+            "target": "zeroize"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "crypto_bigint",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "crypto-bigint",
+      "package_url": "https://github.com/RustCrypto/crypto-bigint",
+      "repository": {
+        "Http": {
+          "sha256": "0dc92fb57ca44df6db8059111ab3af99a63d5d0f8375d9972e319a379c6bab76",
+          "url": "https://static.crates.io/crates/crypto-bigint/0.5.5/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "crypto_bigint",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.5.5"
+    },
     "crypto-common 0.1.7": {
       "common_attrs": {
         "crate_features": [
@@ -2812,6 +2996,285 @@
       ],
       "version": "0.4.4"
     },
+    "curve25519-dalek 4.1.3": {
+      "build_script_attrs": {
+        "deps": [
+          {
+            "id": "rustc_version 0.4.1",
+            "target": "rustc_version"
+          }
+        ]
+      },
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "digest",
+          "precomputed-tables",
+          "zeroize"
+        ],
+        "deps": {
+          "common": [
+            {
+              "id": "cfg-if 1.0.5",
+              "target": "cfg_if"
+            },
+            {
+              "id": "digest 0.10.7",
+              "target": "digest"
+            },
+            {
+              "id": "subtle 2.6.1",
+              "target": "subtle"
+            },
+            {
+              "id": "zeroize 1.9.0",
+              "target": "zeroize"
+            }
+          ],
+          "selects": {
+            "cfg(curve25519_dalek_backend = \"fiat\")": [
+              {
+                "id": "fiat-crypto 0.2.9",
+                "target": "fiat_crypto"
+              }
+            ],
+            "cfg(target_arch = \"x86_64\")": [
+              {
+                "id": "cpufeatures 0.2.17",
+                "target": "cpufeatures"
+              }
+            ]
+          }
+        },
+        "edition": "2021",
+        "extra_deps": [
+          ":build_script_build"
+        ],
+        "proc_macro_deps": {
+          "common": [],
+          "selects": {
+            "cfg(all(not(curve25519_dalek_backend = \"fiat\"), not(curve25519_dalek_backend = \"serial\"), target_arch = \"x86_64\"))": [
+              {
+                "id": "curve25519-dalek-derive 0.1.1",
+                "target": "curve25519_dalek_derive"
+              }
+            ]
+          }
+        }
+      },
+      "library_target_name": "curve25519_dalek",
+      "license": "BSD-3-Clause",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "BSD-3-Clause"
+      ],
+      "name": "curve25519-dalek",
+      "package_url": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
+      "repository": {
+        "Http": {
+          "sha256": "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be",
+          "url": "https://static.crates.io/crates/curve25519-dalek/4.1.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "curve25519_dalek",
+            "crate_root": "src/lib.rs"
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs"
+          }
+        }
+      ],
+      "version": "4.1.3"
+    },
+    "curve25519-dalek-derive 0.1.1": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "syn 2.0.119",
+            "target": "syn"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "curve25519_dalek_derive",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "curve25519-dalek-derive",
+      "package_url": "https://github.com/dalek-cryptography/curve25519-dalek",
+      "repository": {
+        "Http": {
+          "sha256": "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3",
+          "url": "https://static.crates.io/crates/curve25519-dalek-derive/0.1.1/download"
+        }
+      },
+      "targets": [
+        {
+          "ProcMacro": {
+            "crate_name": "curve25519_dalek_derive",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.1"
+    },
+    "darling 0.24.1": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "suggestions"
+        ],
+        "deps": [
+          {
+            "id": "darling_core 0.24.1",
+            "target": "darling_core"
+          }
+        ],
+        "edition": "2021",
+        "proc_macro_deps": [
+          {
+            "id": "darling_macro 0.24.1",
+            "target": "darling_macro"
+          }
+        ]
+      },
+      "library_target_name": "darling",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "darling",
+      "package_url": "https://github.com/TedDriggs/darling",
+      "repository": {
+        "Http": {
+          "sha256": "ed17f5901b6630b993ca003def43f2f8ef4014fc13b047b57aad617ff32bc2ec",
+          "url": "https://static.crates.io/crates/darling/0.24.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "darling",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.24.1"
+    },
+    "darling_core 0.24.1": {
+      "common_attrs": {
+        "crate_features": [
+          "strsim",
+          "suggestions"
+        ],
+        "deps": [
+          {
+            "id": "ident_case 1.0.1",
+            "target": "ident_case"
+          },
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "strsim 0.11.1",
+            "target": "strsim"
+          },
+          {
+            "id": "syn 3.0.6",
+            "target": "syn"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "darling_core",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "darling_core",
+      "package_url": "https://github.com/TedDriggs/darling",
+      "repository": {
+        "Http": {
+          "sha256": "6837e2cf7485aaae18f86181d2f0e9a7ed297a025e220aeabf63fdebd3a2ddff",
+          "url": "https://static.crates.io/crates/darling_core/0.24.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "darling_core",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.24.1"
+    },
+    "darling_macro 0.24.1": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "darling_core 0.24.1",
+            "target": "darling_core"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "syn 3.0.6",
+            "target": "syn"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "darling_macro",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "darling_macro",
+      "package_url": "https://github.com/TedDriggs/darling",
+      "repository": {
+        "Http": {
+          "sha256": "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785",
+          "url": "https://static.crates.io/crates/darling_macro/0.24.1/download"
+        }
+      },
+      "targets": [
+        {
+          "ProcMacro": {
+            "crate_name": "darling_macro",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.24.1"
+    },
     "data-encoding 2.11.1": {
       "common_attrs": {
         "crate_features": [
@@ -2885,6 +3348,56 @@
         }
       ],
       "version": "0.8.0"
+    },
+    "der 0.7.10": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "oid",
+          "pem",
+          "std",
+          "zeroize"
+        ],
+        "deps": [
+          {
+            "id": "const-oid 0.9.6",
+            "target": "const_oid"
+          },
+          {
+            "id": "pem-rfc7468 0.7.0",
+            "target": "pem_rfc7468"
+          },
+          {
+            "id": "zeroize 1.9.0",
+            "target": "zeroize"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "der",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "der",
+      "package_url": "https://github.com/RustCrypto/formats/tree/master/der",
+      "repository": {
+        "Http": {
+          "sha256": "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb",
+          "url": "https://static.crates.io/crates/der/0.7.10/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "der",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.7.10"
     },
     "deranged 0.5.8": {
       "common_attrs": {
@@ -3012,9 +3525,11 @@
         "crate_features": [
           "alloc",
           "block-buffer",
+          "const-oid",
           "core-api",
           "default",
           "mac",
+          "oid",
           "std",
           "subtle"
         ],
@@ -3022,6 +3537,10 @@
           {
             "id": "block-buffer 0.10.4",
             "target": "block_buffer"
+          },
+          {
+            "id": "const-oid 0.9.6",
+            "target": "const_oid"
           },
           {
             "id": "crypto-common 0.1.7",
@@ -3247,12 +3766,215 @@
       ],
       "version": "1.0.5"
     },
+    "dyn-clone 1.0.20": {
+      "common_attrs": {
+        "edition": "2018"
+      },
+      "library_target_name": "dyn_clone",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "dyn-clone",
+      "package_url": "https://github.com/dtolnay/dyn-clone",
+      "repository": {
+        "Http": {
+          "sha256": "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555",
+          "url": "https://static.crates.io/crates/dyn-clone/1.0.20/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "dyn_clone",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.0.20"
+    },
+    "ecdsa 0.16.9": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "arithmetic",
+          "der",
+          "digest",
+          "hazmat",
+          "pem",
+          "pkcs8",
+          "rfc6979",
+          "signing",
+          "spki",
+          "std",
+          "verifying"
+        ],
+        "deps": [
+          {
+            "id": "der 0.7.10",
+            "target": "der"
+          },
+          {
+            "id": "digest 0.10.7",
+            "target": "digest"
+          },
+          {
+            "id": "elliptic-curve 0.13.8",
+            "target": "elliptic_curve"
+          },
+          {
+            "id": "rfc6979 0.4.0",
+            "target": "rfc6979"
+          },
+          {
+            "id": "signature 2.2.0",
+            "target": "signature"
+          },
+          {
+            "id": "spki 0.7.3",
+            "target": "spki"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "ecdsa",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "ecdsa",
+      "package_url": "https://github.com/RustCrypto/signatures/tree/master/ecdsa",
+      "repository": {
+        "Http": {
+          "sha256": "ee27f32b5c5292967d2d4a9d7f1e0b0aed2c15daded5a60300e4abb9d8020bca",
+          "url": "https://static.crates.io/crates/ecdsa/0.16.9/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "ecdsa",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.16.9"
+    },
+    "ed25519 2.2.3": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "pem",
+          "pkcs8",
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "pkcs8 0.10.2",
+            "target": "pkcs8"
+          },
+          {
+            "id": "signature 2.2.0",
+            "target": "signature"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "ed25519",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "ed25519",
+      "package_url": "https://github.com/RustCrypto/signatures/tree/master/ed25519",
+      "repository": {
+        "Http": {
+          "sha256": "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53",
+          "url": "https://static.crates.io/crates/ed25519/2.2.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "ed25519",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "2.2.3"
+    },
+    "ed25519-dalek 2.2.0": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "default",
+          "fast",
+          "pem",
+          "pkcs8",
+          "std",
+          "zeroize"
+        ],
+        "deps": [
+          {
+            "id": "curve25519-dalek 4.1.3",
+            "target": "curve25519_dalek"
+          },
+          {
+            "id": "ed25519 2.2.3",
+            "target": "ed25519"
+          },
+          {
+            "id": "sha2 0.10.9",
+            "target": "sha2"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          },
+          {
+            "id": "zeroize 1.9.0",
+            "target": "zeroize"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "ed25519_dalek",
+      "license": "BSD-3-Clause",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "BSD-3-Clause"
+      ],
+      "name": "ed25519-dalek",
+      "package_url": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek",
+      "repository": {
+        "Http": {
+          "sha256": "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9",
+          "url": "https://static.crates.io/crates/ed25519-dalek/2.2.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "ed25519_dalek",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "2.2.0"
+    },
     "either 1.18.0": {
       "common_attrs": {
         "crate_features": [
           "default",
           "serde",
-          "std"
+          "std",
+          "use_std"
         ],
         "deps": [
           {
@@ -3286,6 +4008,102 @@
         }
       ],
       "version": "1.18.0"
+    },
+    "elliptic-curve 0.13.8": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "arithmetic",
+          "digest",
+          "ecdh",
+          "ff",
+          "group",
+          "hazmat",
+          "pem",
+          "pkcs8",
+          "sec1",
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "base16ct 0.2.0",
+            "target": "base16ct"
+          },
+          {
+            "id": "crypto-bigint 0.5.5",
+            "target": "crypto_bigint"
+          },
+          {
+            "id": "digest 0.10.7",
+            "target": "digest"
+          },
+          {
+            "id": "ff 0.13.1",
+            "target": "ff"
+          },
+          {
+            "id": "generic-array 0.14.7",
+            "target": "generic_array"
+          },
+          {
+            "id": "group 0.13.0",
+            "target": "group"
+          },
+          {
+            "id": "hkdf 0.12.4",
+            "target": "hkdf"
+          },
+          {
+            "id": "pem-rfc7468 0.7.0",
+            "target": "pem_rfc7468"
+          },
+          {
+            "id": "pkcs8 0.10.2",
+            "target": "pkcs8"
+          },
+          {
+            "id": "rand_core 0.6.4",
+            "target": "rand_core"
+          },
+          {
+            "id": "sec1 0.7.3",
+            "target": "sec1"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          },
+          {
+            "id": "zeroize 1.9.0",
+            "target": "zeroize"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "elliptic_curve",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "elliptic-curve",
+      "package_url": "https://github.com/RustCrypto/traits/tree/master/elliptic-curve",
+      "repository": {
+        "Http": {
+          "sha256": "b5e6043086bf7973472e0c7dff2142ea0b680d30e18d9cc40f267efbf222bd47",
+          "url": "https://static.crates.io/crates/elliptic-curve/0.13.8/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "elliptic_curve",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.13.8"
     },
     "equivalent 1.0.2": {
       "common_attrs": {
@@ -3500,6 +4318,78 @@
         }
       ],
       "version": "2.5.0"
+    },
+    "ff 0.13.1": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc"
+        ],
+        "deps": [
+          {
+            "id": "rand_core 0.6.4",
+            "target": "rand_core"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "ff",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "ff",
+      "package_url": "https://github.com/zkcrypto/ff",
+      "repository": {
+        "Http": {
+          "sha256": "c0b50bfb653653f9ca9095b427bed08ab8d75a137839d9ad64eb11810d5b6393",
+          "url": "https://static.crates.io/crates/ff/0.13.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "ff",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.13.1"
+    },
+    "fiat-crypto 0.2.9": {
+      "common_attrs": {
+        "edition": "2018"
+      },
+      "library_target_name": "fiat_crypto",
+      "license": "MIT OR Apache-2.0 OR BSD-1-Clause",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "BSD-1-Clause",
+        "MIT"
+      ],
+      "name": "fiat-crypto",
+      "package_url": "https://github.com/mit-plv/fiat-crypto",
+      "repository": {
+        "Http": {
+          "sha256": "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d",
+          "url": "https://static.crates.io/crates/fiat-crypto/0.2.9/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "fiat_crypto",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.2.9"
     },
     "filetime 0.2.29": {
       "common_attrs": {
@@ -4208,12 +5098,17 @@
       },
       "common_attrs": {
         "crate_features": [
-          "more_lengths"
+          "more_lengths",
+          "zeroize"
         ],
         "deps": [
           {
             "id": "typenum 1.20.1",
             "target": "typenum"
+          },
+          {
+            "id": "zeroize 1.9.0",
+            "target": "zeroize"
           }
         ],
         "edition": "2015",
@@ -4416,6 +5311,52 @@
       ],
       "version": "0.4.3"
     },
+    "group 0.13.0": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc"
+        ],
+        "deps": [
+          {
+            "id": "ff 0.13.1",
+            "target": "ff"
+          },
+          {
+            "id": "rand_core 0.6.4",
+            "target": "rand_core"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "group",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "group",
+      "package_url": "https://github.com/zkcrypto/group",
+      "repository": {
+        "Http": {
+          "sha256": "f0f9ef7462f7c099f518d754361858f86d8a07af53ba9af0fe635bbccb151a63",
+          "url": "https://static.crates.io/crates/group/0.13.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "group",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.13.0"
+    },
     "h2 0.4.20": {
       "common_attrs": {
         "deps": [
@@ -4489,6 +5430,35 @@
         }
       ],
       "version": "0.4.20"
+    },
+    "hashbrown 0.12.3": {
+      "common_attrs": {
+        "edition": "2021"
+      },
+      "library_target_name": "hashbrown",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "hashbrown",
+      "package_url": "https://github.com/rust-lang/hashbrown",
+      "repository": {
+        "Http": {
+          "sha256": "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888",
+          "url": "https://static.crates.io/crates/hashbrown/0.12.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "hashbrown",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.12.3"
     },
     "hashbrown 0.16.1": {
       "common_attrs": {
@@ -4668,6 +5638,41 @@
       ],
       "version": "0.4.3"
     },
+    "hkdf 0.12.4": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "hmac 0.12.1",
+            "target": "hmac"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "hkdf",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "hkdf",
+      "package_url": "https://github.com/RustCrypto/KDFs/",
+      "repository": {
+        "Http": {
+          "sha256": "7b5f8eb2ad728638ea2c7d47a21db23b7b58a72ed6a38256b8a1849f15fbbdf7",
+          "url": "https://static.crates.io/crates/hkdf/0.12.4/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "hkdf",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.12.4"
+    },
     "hkdf 0.13.0": {
       "common_attrs": {
         "deps": [
@@ -4702,6 +5707,44 @@
         }
       ],
       "version": "0.13.0"
+    },
+    "hmac 0.12.1": {
+      "common_attrs": {
+        "crate_features": [
+          "reset"
+        ],
+        "deps": [
+          {
+            "id": "digest 0.10.7",
+            "target": "digest"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "hmac",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "hmac",
+      "package_url": "https://github.com/RustCrypto/MACs",
+      "repository": {
+        "Http": {
+          "sha256": "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e",
+          "url": "https://static.crates.io/crates/hmac/0.12.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "hmac",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.12.1"
     },
     "hmac 0.13.0": {
       "common_attrs": {
@@ -5736,6 +6779,35 @@
       ],
       "version": "2.3.1"
     },
+    "ident_case 1.0.1": {
+      "common_attrs": {
+        "edition": "2015"
+      },
+      "library_target_name": "ident_case",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "ident_case",
+      "package_url": "https://github.com/TedDriggs/ident_case",
+      "repository": {
+        "Http": {
+          "sha256": "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39",
+          "url": "https://static.crates.io/crates/ident_case/1.0.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "ident_case",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.0.1"
+    },
     "idna 1.1.0": {
       "common_attrs": {
         "crate_features": [
@@ -5825,6 +6897,58 @@
         }
       ],
       "version": "1.2.2"
+    },
+    "indexmap 1.9.3": {
+      "build_script_attrs": {
+        "deps": [
+          {
+            "id": "autocfg 1.5.1",
+            "target": "autocfg"
+          }
+        ]
+      },
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "hashbrown 0.12.3",
+            "target": "hashbrown"
+          }
+        ],
+        "edition": "2021",
+        "extra_deps": [
+          ":build_script_build"
+        ]
+      },
+      "library_target_name": "indexmap",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "indexmap",
+      "package_url": "https://github.com/bluss/indexmap",
+      "repository": {
+        "Http": {
+          "sha256": "bd070e393353796e801d209ad339e89596eb4c8d430d18ede6a1cced8fafbd99",
+          "url": "https://static.crates.io/crates/indexmap/1.9.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "indexmap",
+            "crate_root": "src/lib.rs"
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs"
+          }
+        }
+      ],
+      "version": "1.9.3"
     },
     "indexmap 2.14.2": {
       "common_attrs": {
@@ -5934,6 +7058,46 @@
       ],
       "version": "1.70.2"
     },
+    "itertools 0.10.5": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "use_alloc",
+          "use_std"
+        ],
+        "deps": [
+          {
+            "id": "either 1.18.0",
+            "target": "either"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "itertools",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "itertools",
+      "package_url": "https://github.com/rust-itertools/itertools",
+      "repository": {
+        "Http": {
+          "sha256": "b0fd2260e829bddf4cb6ea802289de2f86d6a7a690192fbe91b3f46e0f2c8473",
+          "url": "https://static.crates.io/crates/itertools/0.10.5/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "itertools",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.10.5"
+    },
     "itoa 1.0.18": {
       "common_attrs": {
         "edition": "2021"
@@ -5962,6 +7126,422 @@
         }
       ],
       "version": "1.0.18"
+    },
+    "jiff 0.2.46": {
+      "common_attrs": {
+        "deps": {
+          "common": [
+            {
+              "alias": "jcore",
+              "id": "jiff-core 0.1.8",
+              "target": "jiff_core"
+            }
+          ],
+          "selects": {
+            "cfg(not(target_has_atomic = \"ptr\"))": [
+              {
+                "id": "portable-atomic 1.15.0",
+                "target": "portable_atomic"
+              },
+              {
+                "id": "portable-atomic-util 0.2.8",
+                "target": "portable_atomic_util"
+              }
+            ]
+          }
+        },
+        "edition": "2021",
+        "proc_macro_deps": {
+          "common": [],
+          "selects": {
+            "cfg(any())": [
+              {
+                "id": "jiff-static 0.2.46",
+                "target": "jiff_static"
+              }
+            ]
+          }
+        }
+      },
+      "library_target_name": "jiff",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f",
+          "url": "https://static.crates.io/crates/jiff/0.2.46/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "jiff",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.2.46"
+    },
+    "jiff 1.1.1": {
+      "common_attrs": {
+        "deps": {
+          "common": [
+            {
+              "alias": "jcore",
+              "id": "jiff-core 1.1.1",
+              "target": "jiff_core"
+            }
+          ],
+          "selects": {
+            "cfg(not(target_has_atomic = \"ptr\"))": [
+              {
+                "id": "portable-atomic 1.15.0",
+                "target": "portable_atomic"
+              },
+              {
+                "id": "portable-atomic-util 0.2.8",
+                "target": "portable_atomic_util"
+              }
+            ]
+          }
+        },
+        "edition": "2024",
+        "proc_macro_deps": {
+          "common": [],
+          "selects": {
+            "cfg(any())": [
+              {
+                "id": "jiff-static 1.1.1",
+                "target": "jiff_static"
+              }
+            ]
+          }
+        }
+      },
+      "library_target_name": "jiff",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec",
+          "url": "https://static.crates.io/crates/jiff/1.1.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "jiff",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.1.1"
+    },
+    "jiff-core 0.1.8": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "default",
+          "std",
+          "tz-fat"
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "jiff_core",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff-core",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "e599b80292e597019b8b3e392de3f4bea2959ddfb8c7dff60e035e9e311a2c1b",
+          "url": "https://static.crates.io/crates/jiff-core/0.1.8/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "jiff_core",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.8"
+    },
+    "jiff-core 1.1.1": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "default",
+          "std",
+          "tz-fat"
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "jiff_core",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff-core",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c",
+          "url": "https://static.crates.io/crates/jiff-core/1.1.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "jiff_core",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.1.1"
+    },
+    "jiff-static 0.2.46": {
+      "common_attrs": {
+        "deps": [
+          {
+            "alias": "jcore",
+            "id": "jiff-core 0.1.8",
+            "target": "jiff_core"
+          },
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "syn 2.0.119",
+            "target": "syn"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "jiff_static",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff-static",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "c7b1af7547d47354bc438d797e3854601bde8f8d185780c5ba4ab27afa54f1ba",
+          "url": "https://static.crates.io/crates/jiff-static/0.2.46/download"
+        }
+      },
+      "targets": [
+        {
+          "ProcMacro": {
+            "crate_name": "jiff_static",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.2.46"
+    },
+    "jiff-static 1.1.1": {
+      "common_attrs": {
+        "deps": [
+          {
+            "alias": "jcore",
+            "id": "jiff-core 1.1.1",
+            "target": "jiff_core"
+          },
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "syn 3.0.6",
+            "target": "syn"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "jiff_static",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff-static",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b",
+          "url": "https://static.crates.io/crates/jiff-static/1.1.1/download"
+        }
+      },
+      "targets": [
+        {
+          "ProcMacro": {
+            "crate_name": "jiff_static",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.1.1"
+    },
+    "jiff-tzdb 0.1.10": {
+      "common_attrs": {
+        "edition": "2021"
+      },
+      "library_target_name": "jiff_tzdb",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff-tzdb",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2",
+          "url": "https://static.crates.io/crates/jiff-tzdb/0.1.10/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "jiff_tzdb",
+            "crate_root": "lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.10"
+    },
+    "jiff-tzdb 1.0.0": {
+      "common_attrs": {
+        "edition": "2024"
+      },
+      "library_target_name": "jiff_tzdb",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff-tzdb",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc",
+          "url": "https://static.crates.io/crates/jiff-tzdb/1.0.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "jiff_tzdb",
+            "crate_root": "lib.rs"
+          }
+        }
+      ],
+      "version": "1.0.0"
+    },
+    "jiff-tzdb-platform 0.1.3": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "jiff-tzdb 0.1.10",
+            "target": "jiff_tzdb"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "jiff_tzdb_platform",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff-tzdb-platform",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "875a5a69ac2bab1a891711cf5eccbec1ce0341ea805560dcd90b7a2e925132e8",
+          "url": "https://static.crates.io/crates/jiff-tzdb-platform/0.1.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "jiff_tzdb_platform",
+            "crate_root": "lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.3"
+    },
+    "jiff-tzdb-platform 1.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "jiff-tzdb 1.0.0",
+            "target": "jiff_tzdb"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "jiff_tzdb_platform",
+      "license": "Unlicense OR MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT",
+        "Unlicense"
+      ],
+      "name": "jiff-tzdb-platform",
+      "package_url": "https://github.com/BurntSushi/jiff",
+      "repository": {
+        "Http": {
+          "sha256": "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e",
+          "url": "https://static.crates.io/crates/jiff-tzdb-platform/1.0.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "jiff_tzdb_platform",
+            "crate_root": "lib.rs"
+          }
+        }
+      ],
+      "version": "1.0.0"
     },
     "jni 0.22.4": {
       "build_script_attrs": {
@@ -6273,6 +7853,16 @@
     },
     "lazy_static 1.5.1": {
       "common_attrs": {
+        "crate_features": [
+          "spin",
+          "spin_no_std"
+        ],
+        "deps": [
+          {
+            "id": "spin 0.9.9",
+            "target": "spin"
+          }
+        ],
         "edition": "2015"
       },
       "library_target_name": "lazy_static",
@@ -6342,6 +7932,48 @@
         }
       ],
       "version": "0.2.190"
+    },
+    "libm 0.2.16": {
+      "build_script_attrs": {},
+      "common_attrs": {
+        "crate_features": [
+          "arch",
+          "default"
+        ],
+        "edition": "2021",
+        "extra_deps": [
+          ":build_script_build"
+        ]
+      },
+      "library_target_name": "libm",
+      "license": "MIT",
+      "license_file": "LICENSE.txt",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "libm",
+      "package_url": "https://github.com/rust-lang/compiler-builtins",
+      "repository": {
+        "Http": {
+          "sha256": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981",
+          "url": "https://static.crates.io/crates/libm/0.2.16/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "libm",
+            "crate_root": "src/lib.rs"
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs"
+          }
+        }
+      ],
+      "version": "0.2.16"
     },
     "libredox 0.1.25": {
       "common_attrs": {
@@ -6991,6 +8623,10 @@
             "target": "hex"
           },
           {
+            "id": "openidconnect 4.0.1",
+            "target": "openidconnect"
+          },
+          {
             "id": "reqwest 0.12.28",
             "target": "reqwest"
           },
@@ -7500,6 +9136,86 @@
       ],
       "version": "0.50.3"
     },
+    "num-bigint-dig 0.8.6": {
+      "build_script_attrs": {},
+      "common_attrs": {
+        "crate_features": [
+          "i128",
+          "prime",
+          "rand",
+          "u64_digit",
+          "zeroize"
+        ],
+        "deps": [
+          {
+            "id": "lazy_static 1.5.1",
+            "target": "lazy_static"
+          },
+          {
+            "id": "libm 0.2.16",
+            "target": "libm"
+          },
+          {
+            "id": "num-integer 0.1.47",
+            "target": "num_integer"
+          },
+          {
+            "id": "num-iter 0.1.46",
+            "target": "num_iter"
+          },
+          {
+            "id": "num-traits 0.2.19",
+            "target": "num_traits"
+          },
+          {
+            "id": "rand 0.8.8",
+            "target": "rand"
+          },
+          {
+            "id": "smallvec 1.16.2",
+            "target": "smallvec"
+          },
+          {
+            "id": "zeroize 1.9.0",
+            "target": "zeroize"
+          }
+        ],
+        "edition": "2021",
+        "extra_deps": [
+          ":build_script_build"
+        ]
+      },
+      "library_target_name": "num_bigint_dig",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "num-bigint-dig",
+      "package_url": "https://github.com/dignifiedquire/num-bigint",
+      "repository": {
+        "Http": {
+          "sha256": "e661dda6640fad38e827a6d4a310ff4763082116fe217f279885c97f511bb0b7",
+          "url": "https://static.crates.io/crates/num-bigint-dig/0.8.6/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "num_bigint_dig",
+            "crate_root": "src/lib.rs"
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs"
+          }
+        }
+      ],
+      "version": "0.8.6"
+    },
     "num-conv 0.2.2": {
       "common_attrs": {
         "edition": "2021"
@@ -7529,6 +9245,83 @@
       ],
       "version": "0.2.2"
     },
+    "num-integer 0.1.47": {
+      "common_attrs": {
+        "crate_features": [
+          "i128"
+        ],
+        "deps": [
+          {
+            "id": "num-traits 0.2.19",
+            "target": "num_traits"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "num_integer",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "num-integer",
+      "package_url": "https://github.com/rust-num/num-integer",
+      "repository": {
+        "Http": {
+          "sha256": "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b",
+          "url": "https://static.crates.io/crates/num-integer/0.1.47/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "num_integer",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.47"
+    },
+    "num-iter 0.1.46": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "num-integer 0.1.47",
+            "target": "num_integer"
+          },
+          {
+            "id": "num-traits 0.2.19",
+            "target": "num_traits"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "num_iter",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "num-iter",
+      "package_url": "https://github.com/rust-num/num-iter",
+      "repository": {
+        "Http": {
+          "sha256": "c92800bd69a1eac91786bcfe9da64a897eb72911b8dc3095decbd07429e8048b",
+          "url": "https://static.crates.io/crates/num-iter/0.1.46/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "num_iter",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.46"
+    },
     "num-traits 0.2.19": {
       "build_script_attrs": {
         "deps": [
@@ -7540,7 +9333,15 @@
       },
       "common_attrs": {
         "crate_features": [
+          "i128",
+          "libm",
           "std"
+        ],
+        "deps": [
+          {
+            "id": "libm 0.2.16",
+            "target": "libm"
+          }
         ],
         "edition": "2021",
         "extra_deps": [
@@ -7577,6 +9378,95 @@
         }
       ],
       "version": "0.2.19"
+    },
+    "oauth2 5.0.0": {
+      "common_attrs": {
+        "crate_features": [
+          "reqwest",
+          "rustls-tls"
+        ],
+        "deps": {
+          "common": [
+            {
+              "id": "base64 0.22.1",
+              "target": "base64"
+            },
+            {
+              "id": "chrono 0.4.45",
+              "target": "chrono"
+            },
+            {
+              "id": "http 1.5.0",
+              "target": "http"
+            },
+            {
+              "id": "rand 0.8.8",
+              "target": "rand"
+            },
+            {
+              "id": "reqwest 0.12.28",
+              "target": "reqwest"
+            },
+            {
+              "id": "serde 1.0.229",
+              "target": "serde"
+            },
+            {
+              "id": "serde_json 1.0.151",
+              "target": "serde_json"
+            },
+            {
+              "id": "serde_path_to_error 0.1.20",
+              "target": "serde_path_to_error"
+            },
+            {
+              "id": "sha2 0.10.9",
+              "target": "sha2"
+            },
+            {
+              "id": "thiserror 1.0.69",
+              "target": "thiserror"
+            },
+            {
+              "id": "url 2.5.9",
+              "target": "url"
+            }
+          ],
+          "selects": {
+            "cfg(target_arch = \"wasm32\")": [
+              {
+                "id": "getrandom 0.2.17",
+                "target": "getrandom"
+              }
+            ]
+          }
+        },
+        "edition": "2021"
+      },
+      "library_target_name": "oauth2",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "oauth2",
+      "package_url": "https://github.com/ramosbugs/oauth2-rs",
+      "repository": {
+        "Http": {
+          "sha256": "51e219e79014df21a225b1860a479e2dcd7cbd9130f4defd4bd0e191ea31d67d",
+          "url": "https://static.crates.io/crates/oauth2/5.0.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "oauth2",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "5.0.0"
     },
     "objc2-core-foundation 0.3.2": {
       "common_attrs": {
@@ -7724,6 +9614,132 @@
       ],
       "version": "1.70.2"
     },
+    "openidconnect 4.0.1": {
+      "common_attrs": {
+        "crate_features": [
+          "reqwest",
+          "rustls-tls"
+        ],
+        "deps": [
+          {
+            "id": "base64 0.21.7",
+            "target": "base64"
+          },
+          {
+            "id": "chrono 0.4.45",
+            "target": "chrono"
+          },
+          {
+            "id": "dyn-clone 1.0.20",
+            "target": "dyn_clone"
+          },
+          {
+            "id": "ed25519-dalek 2.2.0",
+            "target": "ed25519_dalek"
+          },
+          {
+            "id": "hmac 0.12.1",
+            "target": "hmac"
+          },
+          {
+            "id": "http 1.5.0",
+            "target": "http"
+          },
+          {
+            "id": "itertools 0.10.5",
+            "target": "itertools"
+          },
+          {
+            "id": "log 0.4.34",
+            "target": "log"
+          },
+          {
+            "id": "oauth2 5.0.0",
+            "target": "oauth2"
+          },
+          {
+            "id": "p256 0.13.2",
+            "target": "p256"
+          },
+          {
+            "id": "p384 0.13.1",
+            "target": "p384"
+          },
+          {
+            "id": "rand 0.8.8",
+            "target": "rand"
+          },
+          {
+            "id": "rsa 0.9.10",
+            "target": "rsa"
+          },
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          },
+          {
+            "id": "serde-value 0.7.0",
+            "target": "serde_value"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          },
+          {
+            "id": "serde_path_to_error 0.1.20",
+            "target": "serde_path_to_error"
+          },
+          {
+            "id": "serde_plain 1.0.2",
+            "target": "serde_plain"
+          },
+          {
+            "id": "serde_with 3.25.0",
+            "target": "serde_with"
+          },
+          {
+            "id": "sha2 0.10.9",
+            "target": "sha2"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          },
+          {
+            "id": "thiserror 1.0.69",
+            "target": "thiserror"
+          },
+          {
+            "id": "url 2.5.9",
+            "target": "url"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "openidconnect",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "openidconnect",
+      "package_url": "https://github.com/ramosbugs/openidconnect-rs",
+      "repository": {
+        "Http": {
+          "sha256": "0d8c6709ba2ea764bbed26bce1adf3c10517113ddea6f2d4196e4851757ef2b2",
+          "url": "https://static.crates.io/crates/openidconnect/4.0.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "openidconnect",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "4.0.1"
+    },
     "openssl-probe 0.2.2": {
       "common_attrs": {
         "edition": "2021"
@@ -7752,6 +9768,167 @@
         }
       ],
       "version": "0.2.2"
+    },
+    "ordered-float 2.10.1": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "num-traits 0.2.19",
+            "target": "num_traits"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "ordered_float",
+      "license": "MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "ordered-float",
+      "package_url": "https://github.com/reem/rust-ordered-float",
+      "repository": {
+        "Http": {
+          "sha256": "68f19d67e5a2795c94e73e0bb1cc1a7edeb2e28efd39e2e1c9b7a40c1108b11c",
+          "url": "https://static.crates.io/crates/ordered-float/2.10.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "ordered_float",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "2.10.1"
+    },
+    "p256 0.13.2": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "arithmetic",
+          "default",
+          "digest",
+          "ecdsa",
+          "ecdsa-core",
+          "pem",
+          "pkcs8",
+          "sha2",
+          "sha256",
+          "std"
+        ],
+        "deps": [
+          {
+            "alias": "ecdsa_core",
+            "id": "ecdsa 0.16.9",
+            "target": "ecdsa"
+          },
+          {
+            "id": "elliptic-curve 0.13.8",
+            "target": "elliptic_curve"
+          },
+          {
+            "id": "primeorder 0.13.6",
+            "target": "primeorder"
+          },
+          {
+            "id": "sha2 0.10.9",
+            "target": "sha2"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "p256",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "p256",
+      "package_url": "https://github.com/RustCrypto/elliptic-curves/tree/master/p256",
+      "repository": {
+        "Http": {
+          "sha256": "c9863ad85fa8f4460f9c48cb909d38a0d689dba1f6f6988a5e3e0d31071bcd4b",
+          "url": "https://static.crates.io/crates/p256/0.13.2/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "p256",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.13.2"
+    },
+    "p384 0.13.1": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "arithmetic",
+          "default",
+          "digest",
+          "ecdh",
+          "ecdsa",
+          "ecdsa-core",
+          "pem",
+          "pkcs8",
+          "sha2",
+          "sha384",
+          "std"
+        ],
+        "deps": [
+          {
+            "alias": "ecdsa_core",
+            "id": "ecdsa 0.16.9",
+            "target": "ecdsa"
+          },
+          {
+            "id": "elliptic-curve 0.13.8",
+            "target": "elliptic_curve"
+          },
+          {
+            "id": "primeorder 0.13.6",
+            "target": "primeorder"
+          },
+          {
+            "id": "sha2 0.10.9",
+            "target": "sha2"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "p384",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "p384",
+      "package_url": "https://github.com/RustCrypto/elliptic-curves/tree/master/p384",
+      "repository": {
+        "Http": {
+          "sha256": "fe42f1670a52a47d448f14b6a5c61dd78fce51856e68edaa38f7ae3a46b8d6b6",
+          "url": "https://static.crates.io/crates/p384/0.13.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "p384",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.13.1"
     },
     "parking 2.2.1": {
       "common_attrs": {
@@ -7943,6 +10120,44 @@
       ],
       "version": "0.5.0"
     },
+    "pem-rfc7468 0.7.0": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc"
+        ],
+        "deps": [
+          {
+            "id": "base64ct 1.8.3",
+            "target": "base64ct"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "pem_rfc7468",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "pem-rfc7468",
+      "package_url": "https://github.com/RustCrypto/formats/tree/master/pem-rfc7468",
+      "repository": {
+        "Http": {
+          "sha256": "88b39c9bfcfc231068454382784bb460aae594343fb030d46e9f50a645418412",
+          "url": "https://static.crates.io/crates/pem-rfc7468/0.7.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "pem_rfc7468",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.7.0"
+    },
     "percent-encoding 2.3.2": {
       "common_attrs": {
         "crate_features": [
@@ -8006,6 +10221,100 @@
       ],
       "version": "0.2.17"
     },
+    "pkcs1 0.7.5": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "pem",
+          "pkcs8",
+          "std",
+          "zeroize"
+        ],
+        "deps": [
+          {
+            "id": "der 0.7.10",
+            "target": "der"
+          },
+          {
+            "id": "pkcs8 0.10.2",
+            "target": "pkcs8"
+          },
+          {
+            "id": "spki 0.7.3",
+            "target": "spki"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "pkcs1",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "pkcs1",
+      "package_url": "https://github.com/RustCrypto/formats/tree/master/pkcs1",
+      "repository": {
+        "Http": {
+          "sha256": "c8ffb9f10fa047879315e6625af03c164b16962a5368d724ed16323b68ace47f",
+          "url": "https://static.crates.io/crates/pkcs1/0.7.5/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "pkcs1",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.7.5"
+    },
+    "pkcs8 0.10.2": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "pem",
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "der 0.7.10",
+            "target": "der"
+          },
+          {
+            "id": "spki 0.7.3",
+            "target": "spki"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "pkcs8",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "pkcs8",
+      "package_url": "https://github.com/RustCrypto/formats/tree/master/pkcs8",
+      "repository": {
+        "Http": {
+          "sha256": "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7",
+          "url": "https://static.crates.io/crates/pkcs8/0.10.2/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "pkcs8",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.10.2"
+    },
     "pkg-config 0.3.34": {
       "common_attrs": {
         "edition": "2021"
@@ -8034,6 +10343,90 @@
         }
       ],
       "version": "0.3.34"
+    },
+    "portable-atomic 1.15.0": {
+      "build_script_attrs": {},
+      "common_attrs": {
+        "edition": "2018",
+        "extra_deps": [
+          ":build_script_build"
+        ]
+      },
+      "library_target_name": "portable_atomic",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "portable-atomic",
+      "package_url": "https://github.com/taiki-e/portable-atomic",
+      "repository": {
+        "Http": {
+          "sha256": "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85",
+          "url": "https://static.crates.io/crates/portable-atomic/1.15.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "portable_atomic",
+            "crate_root": "src/lib.rs"
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs"
+          }
+        }
+      ],
+      "version": "1.15.0"
+    },
+    "portable-atomic-util 0.2.8": {
+      "build_script_attrs": {},
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "portable-atomic 1.15.0",
+            "target": "portable_atomic"
+          }
+        ],
+        "edition": "2018",
+        "extra_deps": [
+          ":build_script_build"
+        ]
+      },
+      "library_target_name": "portable_atomic_util",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "portable-atomic-util",
+      "package_url": "https://github.com/taiki-e/portable-atomic-util",
+      "repository": {
+        "Http": {
+          "sha256": "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715",
+          "url": "https://static.crates.io/crates/portable-atomic-util/0.2.8/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "portable_atomic_util",
+            "crate_root": "src/lib.rs"
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs"
+          }
+        }
+      ],
+      "version": "0.2.8"
     },
     "potential_utf 0.1.6": {
       "common_attrs": {
@@ -8139,6 +10532,41 @@
         }
       ],
       "version": "0.2.21"
+    },
+    "primeorder 0.13.6": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "elliptic-curve 0.13.8",
+            "target": "elliptic_curve"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "primeorder",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "primeorder",
+      "package_url": "https://github.com/RustCrypto/elliptic-curves/tree/master/primeorder",
+      "repository": {
+        "Http": {
+          "sha256": "353e1ca18966c16d9deb1c69278edbc5f194139612772bd9537af60ac231e1e6",
+          "url": "https://static.crates.io/crates/primeorder/0.13.6/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "primeorder",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.13.6"
     },
     "proc-macro2 1.0.107": {
       "build_script_attrs": {},
@@ -8809,6 +11237,94 @@
       ],
       "version": "0.5.18"
     },
+    "ref-cast 1.0.27": {
+      "build_script_attrs": {},
+      "common_attrs": {
+        "edition": "2021",
+        "extra_deps": [
+          ":build_script_build"
+        ],
+        "proc_macro_deps": [
+          {
+            "id": "ref-cast-impl 1.0.27",
+            "target": "ref_cast_impl"
+          }
+        ]
+      },
+      "library_target_name": "ref_cast",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "ref-cast",
+      "package_url": "https://github.com/dtolnay/ref-cast",
+      "repository": {
+        "Http": {
+          "sha256": "7e440fb4e4b4147295338efb76001ab9e4efc0e5839df2c47fc5ac2381d365c3",
+          "url": "https://static.crates.io/crates/ref-cast/1.0.27/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "ref_cast",
+            "crate_root": "src/lib.rs"
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs"
+          }
+        }
+      ],
+      "version": "1.0.27"
+    },
+    "ref-cast-impl 1.0.27": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "syn 3.0.6",
+            "target": "syn"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "ref_cast_impl",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "ref-cast-impl",
+      "package_url": "https://github.com/dtolnay/ref-cast",
+      "repository": {
+        "Http": {
+          "sha256": "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a",
+          "url": "https://static.crates.io/crates/ref-cast-impl/1.0.27/download"
+        }
+      },
+      "targets": [
+        {
+          "ProcMacro": {
+            "crate_name": "ref_cast_impl",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.0.27"
+    },
     "reqwest 0.12.28": {
       "common_attrs": {
         "crate_features": [
@@ -9102,6 +11618,45 @@
       ],
       "version": "0.13.5"
     },
+    "rfc6979 0.4.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "hmac 0.12.1",
+            "target": "hmac"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "rfc6979",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "rfc6979",
+      "package_url": "https://github.com/RustCrypto/signatures/tree/master/rfc6979",
+      "repository": {
+        "Http": {
+          "sha256": "f8dd2a808d456c4a54e300a23e9f5a67e122c3024119acbfd73e3bf664491cb2",
+          "url": "https://static.crates.io/crates/rfc6979/0.4.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "rfc6979",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.4.0"
+    },
     "ring 0.17.14": {
       "build_script_attrs": {
         "deps": [
@@ -9189,6 +11744,92 @@
         }
       ],
       "version": "0.17.14"
+    },
+    "rsa 0.9.10": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "pem",
+          "std",
+          "u64_digit"
+        ],
+        "deps": [
+          {
+            "id": "const-oid 0.9.6",
+            "target": "const_oid"
+          },
+          {
+            "id": "digest 0.10.7",
+            "target": "digest"
+          },
+          {
+            "alias": "num_bigint",
+            "id": "num-bigint-dig 0.8.6",
+            "target": "num_bigint_dig"
+          },
+          {
+            "id": "num-integer 0.1.47",
+            "target": "num_integer"
+          },
+          {
+            "id": "num-traits 0.2.19",
+            "target": "num_traits"
+          },
+          {
+            "id": "pkcs1 0.7.5",
+            "target": "pkcs1"
+          },
+          {
+            "id": "pkcs8 0.10.2",
+            "target": "pkcs8"
+          },
+          {
+            "id": "rand_core 0.6.4",
+            "target": "rand_core"
+          },
+          {
+            "id": "signature 2.2.0",
+            "target": "signature"
+          },
+          {
+            "id": "spki 0.7.3",
+            "target": "spki"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          },
+          {
+            "id": "zeroize 1.9.0",
+            "target": "zeroize"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "rsa",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "rsa",
+      "package_url": "https://github.com/RustCrypto/RSA",
+      "repository": {
+        "Http": {
+          "sha256": "b8573f03f5883dcaebdfcf4725caa1ecb9c15b2ef50c43a07b816e06799bb12d",
+          "url": "https://static.crates.io/crates/rsa/0.9.10/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "rsa",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.9.10"
     },
     "rustc-hash 2.1.3": {
       "common_attrs": {
@@ -9867,6 +12508,98 @@
       ],
       "version": "0.1.30"
     },
+    "schemars 0.9.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "dyn-clone 1.0.20",
+            "target": "dyn_clone"
+          },
+          {
+            "id": "ref-cast 1.0.27",
+            "target": "ref_cast"
+          },
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "schemars",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "schemars",
+      "package_url": "https://github.com/GREsau/schemars",
+      "repository": {
+        "Http": {
+          "sha256": "4cd191f9397d57d581cddd31014772520aa448f65ef991055d7f61582c65165f",
+          "url": "https://static.crates.io/crates/schemars/0.9.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "schemars",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.9.0"
+    },
+    "schemars 1.2.3": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "dyn-clone 1.0.20",
+            "target": "dyn_clone"
+          },
+          {
+            "id": "ref-cast 1.0.27",
+            "target": "ref_cast"
+          },
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "schemars",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "schemars",
+      "package_url": "https://github.com/GREsau/schemars",
+      "repository": {
+        "Http": {
+          "sha256": "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e",
+          "url": "https://static.crates.io/crates/schemars/1.2.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "schemars",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.2.3"
+    },
     "scopeguard 1.2.0": {
       "common_attrs": {
         "edition": "2015"
@@ -9895,6 +12628,72 @@
         }
       ],
       "version": "1.2.0"
+    },
+    "sec1 0.7.3": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "default",
+          "der",
+          "pem",
+          "pkcs8",
+          "point",
+          "std",
+          "subtle",
+          "zeroize"
+        ],
+        "deps": [
+          {
+            "id": "base16ct 0.2.0",
+            "target": "base16ct"
+          },
+          {
+            "id": "der 0.7.10",
+            "target": "der"
+          },
+          {
+            "id": "generic-array 0.14.7",
+            "target": "generic_array"
+          },
+          {
+            "id": "pkcs8 0.10.2",
+            "target": "pkcs8"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          },
+          {
+            "id": "zeroize 1.9.0",
+            "target": "zeroize"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "sec1",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "sec1",
+      "package_url": "https://github.com/RustCrypto/formats/tree/master/sec1",
+      "repository": {
+        "Http": {
+          "sha256": "d3e97a565f76233a6003f9f5c54be1d9c5bdfa3eccfb189469f11ec4901c47dc",
+          "url": "https://static.crates.io/crates/sec1/0.7.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "sec1",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.7.3"
     },
     "security-framework 3.7.0": {
       "common_attrs": {
@@ -10269,6 +13068,43 @@
       ],
       "version": "1.0.229"
     },
+    "serde-value 0.7.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "ordered-float 2.10.1",
+            "target": "ordered_float"
+          },
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "serde_value",
+      "license": "MIT",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "serde-value",
+      "package_url": "https://github.com/arcnmx/serde-value",
+      "repository": {
+        "Http": {
+          "sha256": "f3a1a3341211875ef120e117ea7fd5228530ae7e7036a779fdc9117be6b3282c",
+          "url": "https://static.crates.io/crates/serde-value/0.7.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "serde_value",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.7.0"
+    },
     "serde_core 1.0.229": {
       "build_script_attrs": {},
       "common_attrs": {
@@ -10492,6 +13328,41 @@
       ],
       "version": "0.1.20"
     },
+    "serde_plain 1.0.2": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "serde_plain",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "serde_plain",
+      "package_url": "https://github.com/mitsuhiko/serde-plain",
+      "repository": {
+        "Http": {
+          "sha256": "9ce1fc6db65a611022b23a0dec6975d63fb80a302cb3388835ff02c097258d50",
+          "url": "https://static.crates.io/crates/serde_plain/1.0.2/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "serde_plain",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.0.2"
+    },
     "serde_spanned 0.6.9": {
       "common_attrs": {
         "crate_features": [
@@ -10617,6 +13488,100 @@
       ],
       "version": "0.7.1"
     },
+    "serde_with 3.25.0": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "default",
+          "macros",
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "serde_core 1.0.229",
+            "target": "serde_core"
+          }
+        ],
+        "edition": "2021",
+        "proc_macro_deps": [
+          {
+            "id": "serde_with_macros 3.25.0",
+            "target": "serde_with_macros"
+          }
+        ]
+      },
+      "library_target_name": "serde_with",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "serde_with",
+      "package_url": "https://github.com/jonasbb/serde_with/",
+      "repository": {
+        "Http": {
+          "sha256": "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204",
+          "url": "https://static.crates.io/crates/serde_with/3.25.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "serde_with",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "3.25.0"
+    },
+    "serde_with_macros 3.25.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "darling 0.24.1",
+            "target": "darling"
+          },
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "syn 3.0.6",
+            "target": "syn"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "serde_with_macros",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "serde_with_macros",
+      "package_url": "https://github.com/jonasbb/serde_with/",
+      "repository": {
+        "Http": {
+          "sha256": "cff15a7c864bbec77d9586ca6822bc7c369bdf19e9243134a62b0b51ce26b31f",
+          "url": "https://static.crates.io/crates/serde_with_macros/3.25.0/download"
+        }
+      },
+      "targets": [
+        {
+          "ProcMacro": {
+            "crate_name": "serde_with_macros",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "3.25.0"
+    },
     "sha1 0.10.7": {
       "common_attrs": {
         "crate_features": [
@@ -10723,6 +13688,7 @@
       "common_attrs": {
         "crate_features": [
           "default",
+          "oid",
           "std"
         ],
         "deps": {
@@ -11029,6 +13995,51 @@
       ],
       "version": "1.4.8"
     },
+    "signature 2.2.0": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "digest",
+          "rand_core",
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "digest 0.10.7",
+            "target": "digest"
+          },
+          {
+            "id": "rand_core 0.6.4",
+            "target": "rand_core"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "signature",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "signature",
+      "package_url": "https://github.com/RustCrypto/traits/tree/master/signature",
+      "repository": {
+        "Http": {
+          "sha256": "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de",
+          "url": "https://static.crates.io/crates/signature/2.2.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "signature",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "2.2.0"
+    },
     "simd-adler32 0.3.10": {
       "common_attrs": {
         "edition": "2018"
@@ -11294,6 +14305,46 @@
         }
       ],
       "version": "0.9.9"
+    },
+    "spki 0.7.3": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "pem",
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "der 0.7.10",
+            "target": "der"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "spki",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "spki",
+      "package_url": "https://github.com/RustCrypto/formats/tree/master/spki",
+      "repository": {
+        "Http": {
+          "sha256": "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d",
+          "url": "https://static.crates.io/crates/spki/0.7.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "spki",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.7.3"
     },
     "sqlx 0.9.1": {
       "common_attrs": {
@@ -12196,6 +15247,11 @@
     },
     "subtle 2.6.1": {
       "common_attrs": {
+        "crate_features": [
+          "default",
+          "i128",
+          "std"
+        ],
         "edition": "2018"
       },
       "library_target_name": "subtle",
@@ -16970,6 +20026,7 @@
     "futures-util 0.3.34",
     "hex 0.4.3",
     "http 1.5.0",
+    "openidconnect 4.0.1",
     "rand 0.8.8",
     "reqwest 0.12.28",
     "ring 0.17.14",

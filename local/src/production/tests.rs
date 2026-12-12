@@ -73,7 +73,7 @@ async fn workspace_auth(pool: PgPool) {
     let host = Host {
         origin: ORIGIN.into(),
         pool,
-
+        provider: None,
         hashing: Arc::new(tokio::sync::Semaphore::new(2)),
     };
     let api = Router::new().route(

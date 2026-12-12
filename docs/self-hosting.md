@@ -15,7 +15,8 @@ origin = "https://magic.example.org"
 database_url_file = "/run/secrets/magicmtn-database"
 ```
 
-4. Start MagicMtn under your process supervisor.
+4. For company sign-in, add the [OpenID Connect settings](#openid-connect) below. Otherwise use local accounts.
+5. Start MagicMtn under your process supervisor.
 
 ```sh
 magic server start --auth-config /etc/magicmtn/auth.toml
@@ -55,6 +56,25 @@ server {
 Run `magic login` on the host as the service account. Open the printed setup link in a browser within 15 minutes, enter your email and choose a password of at least 15 characters. Only the newest setup link works. Once the first administrator signs in, the host command opens the ordinary sign-in page.
 
 Open **Account** to invite people, change roles, revoke sessions, disable accounts and issue password resets. Deliver each one-use link to the intended user through a private channel. Invitations and resets expire after 15 minutes. If the administrator loses access, run `magic --local login --recover admin@example.org` on the host. Completing recovery revokes the account's sessions.
+
+## OpenID Connect
+
+Configure a confidential authorization-code client in your identity provider, for example Keycloak. Register the exact redirect URI `https://magic.example.org/auth/callback`. Include a verified email and a `groups` array in the signed ID token. Enable passkeys or MFA in your identity provider. Store the client secret in a file readable by the service account.
+
+```toml
+[oidc]
+issuer = "https://identity.example.org/realms/engineering"
+client_id = "magicmtn"
+client_secret_file = "/run/secrets/magicmtn-oidc"
+scopes = ["groups"]
+
+[oidc.groups]
+platform = "admin"
+developers = "member"
+observers = "viewer"
+```
+
+Set `scopes` to the additional scopes your provider requires. For a private certificate authority, set `ca_certificate_file` in the OIDC section to its PEM file. Sign in at the workspace URL. The highest matching group grants access. Users without a mapped group are denied. The issuer and subject identify each account. OpenID Connect owns all human sign-in and recovery. MagicMtn checks group membership at sign-in. Disable the account in **Account** to immediately revoke access between sign-ins. Restart the server after changing group mappings or rotating provider signing keys.
 
 ## Access and automation
 

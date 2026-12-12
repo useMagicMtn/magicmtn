@@ -2,6 +2,7 @@
 //! dashboard, auth endpoints and selected sandbox routes are mounted here.
 mod accounts;
 mod desktop;
+mod oidc;
 
 use anyhow::{ensure, Context, Result};
 use axum::{
@@ -31,17 +32,30 @@ type Web<T> = Result<T, StatusCode>;
 struct Settings {
     origin: String,
     database_url_file: std::path::PathBuf,
+    oidc: Option<oidc::Settings>,
 }
 
 #[derive(Clone)]
 pub(super) struct Host {
     pub(super) origin: String,
     pool: PgPool,
-
+    provider: Option<Arc<oidc::Provider>>,
     hashing: Arc<tokio::sync::Semaphore>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, serde::Serialize, sqlx::Type)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Ord,
+    PartialOrd,
+    Deserialize,
+    serde::Serialize,
+    sqlx::Type,
+)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "text", rename_all = "lowercase")]
 pub(super) enum Role {
@@ -82,21 +96,28 @@ impl Host {
             .await
             .context("connecting to authentication database")?;
         sqlx::migrate!("./auth_migrations").run(&pool).await?;
-        let authority = "password";
-        sqlx::query("INSERT INTO workspace(installation,origin,authority) VALUES($1,$2,$3) ON CONFLICT DO NOTHING").bind(id).bind(&origin).bind(authority).execute(&pool).await?;
+        let authority = settings.oidc.as_ref().map_or_else(
+            || "password".to_string(),
+            |o| format!("oidc:{}:{}", o.issuer, o.client_id),
+        );
+        sqlx::query("INSERT INTO workspace(installation,origin,authority) VALUES($1,$2,$3) ON CONFLICT DO NOTHING").bind(id).bind(&origin).bind(&authority).execute(&pool).await?;
         let matches: bool = sqlx::query_scalar(
             "SELECT installation=$1 AND origin=$2 AND authority=$3 FROM workspace",
         )
         .bind(id)
         .bind(&origin)
-        .bind(authority)
+        .bind(&authority)
         .fetch_one(&pool)
         .await?;
         ensure!(matches,"authentication database belongs to a different installation, origin or identity provider");
+        let provider = match settings.oidc {
+            None => None,
+            Some(o) => Some(Arc::new(oidc::Provider::discover(o, &origin).await?)),
+        };
         Ok(Self {
             origin,
             pool,
-
+            provider,
             hashing: Arc::new(tokio::sync::Semaphore::new(2)),
         })
     }
@@ -128,10 +149,16 @@ impl Host {
         let admin = Router::new().route("/auth/admin", post(accounts::manage));
         let browser = Router::new().route("/auth/desktop/approve", post(desktop::approve));
         let pages = pages.route("/auth/account", get(page));
-        let public = desktop::public()
-            .route("/auth/config", get(config))
-            .route("/auth/login", get(page).post(accounts::password))
-            .route("/auth/enroll", get(page).post(accounts::enroll));
+        let public = desktop::public().route("/auth/config", get(config));
+        let public = if self.provider.is_some() {
+            public
+                .route("/auth/login", get(oidc::start))
+                .route("/auth/callback", get(oidc::callback))
+        } else {
+            public
+                .route("/auth/login", get(page).post(accounts::password))
+                .route("/auth/enroll", get(page).post(accounts::enroll))
+        };
         public
             .layer(DefaultBodyLimit::max(16384))
             .with_state(self.clone())
@@ -242,7 +269,7 @@ async fn page() -> Html<&'static str> {
     Html(include_str!("account.html"))
 }
 async fn config(State(h): State<Host>) -> Json<Value> {
-    Json(json!({"origin":h.origin,"mode":"standalone","oidc":false}))
+    Json(json!({"origin":h.origin,"mode":"standalone","oidc":h.provider.is_some()}))
 }
 
 async fn logout(
