@@ -13,6 +13,7 @@ name = "magic"
 path = "src/main.rs"
 
 [features]
+passkeys = ["magicmtn-local/passkeys"]
 development-server = []
 
 [dependencies]

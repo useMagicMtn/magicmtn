@@ -6,6 +6,7 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+webauthn-rs = { version = "0.5.5", optional = true, features = ["danger-allow-state-serialisation"] }
 anyhow = "1"
 argon2 = "0.5"
 base64 = "0.22"
@@ -18,4 +19,5 @@ sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "u
 uuid = { version = "1", optional = true }
 
 [features]
+passkeys = ["postgres","dep:webauthn-rs"]
 postgres = ["dep:sqlx", "dep:uuid", "dep:serde_json"]

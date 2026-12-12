@@ -104,6 +104,8 @@ async fn workspace_auth(pool: PgPool) {
         .await;
     assert_eq!(status, 200);
     client.cookie = session;
+    #[cfg(feature = "passkeys")]
+    passkey_roundtrip(&mut client, password).await;
     assert_eq!(
         client.send("/auth/enroll", Some(credentials), None).await.0,
         401
@@ -277,4 +279,77 @@ async fn workspace_auth(pool: PgPool) {
             json!({"email":"owner@example.test","password":password}),
         )
         .await;
+}
+
+#[cfg(feature = "passkeys")]
+async fn passkey_roundtrip(client: &mut Client, password: &str) {
+    use webauthn_authenticator_rs::{prelude::*, softpasskey::SoftPasskey};
+    let mut device = WebauthnAuthenticator::new(SoftPasskey::new(true));
+    let url = Url::parse(ORIGIN).unwrap();
+    let (status, start, binding) = client
+        .send(
+            "/auth/passkeys/register/start",
+            Some(json!({"password":password})),
+            None,
+        )
+        .await;
+    assert_eq!(status, 200);
+    let credential = device
+        .do_registration(
+            url.clone(),
+            serde_json::from_value(start["options"].clone()).unwrap(),
+        )
+        .unwrap();
+    let register = Client {
+        app: client.app.clone(),
+        cookie: format!("{}; {binding}", client.cookie),
+    };
+    register
+        .post(
+            "/auth/passkeys/register/finish",
+            json!({"credential":credential,"id":start["id"]}),
+        )
+        .await;
+    let (status, start, binding) = client
+        .send(
+            "/auth/passkeys/login/start",
+            Some(json!({"email":"owner@example.test"})),
+            None,
+        )
+        .await;
+    assert_eq!(status, 200);
+    let credential = device
+        .do_authentication(
+            url,
+            serde_json::from_value(start["options"].clone()).unwrap(),
+        )
+        .unwrap();
+    let body = json!({"credential":credential,"id":start["id"]});
+    let path = "/auth/passkeys/login/finish";
+    assert_eq!(client.send(path, Some(body.clone()), None).await.0, 401);
+    let login = Client {
+        app: client.app.clone(),
+        cookie: binding,
+    };
+    let (status, _, session) = login.send(path, Some(body.clone()), None).await;
+    assert_eq!(status, 200);
+    assert!(session.starts_with(SESSION));
+    assert_eq!(login.send(path, Some(body), None).await.0, 401);
+    client
+        .post("/auth/passkeys/remove", json!({"password":password}))
+        .await;
+    let revoked = Client {
+        app: client.app.clone(),
+        cookie: session,
+    };
+    assert_eq!(revoked.send("/auth/me", None, None).await.0, 401);
+    let (status, _, session) = client
+        .send(
+            "/auth/login",
+            Some(json!({"email":"owner@example.test","password":password})),
+            None,
+        )
+        .await;
+    assert_eq!(status, 200);
+    client.cookie = session;
 }

@@ -20,6 +20,7 @@ a{color:#155c48}li{padding:.8rem 0;overflow-wrap:anywhere}li button{display:inli
 <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
 <button>Sign in</button>
 </form>
+<button hidden id="passLogin">Sign in with a passkey</button>
 <section hidden id="approval">
 <p>Only approve a request you started with <code>magic login</code>. The CLI will have your workspace permissions for seven days.</p>
 <button id="confirm">Approve CLI access</button>
@@ -27,6 +28,12 @@ a{color:#155c48}li{padding:.8rem 0;overflow-wrap:anywhere}li button{display:inli
 </section>
 <section hidden id="account">
 <p id="identity"></p>
+<form hidden id="passkeys">
+<h2>Passkeys</h2>
+<label>Current password<input name="password" type="password" autocomplete="current-password" required></label>
+<button value="register">Add a passkey</button>
+<button value="remove">Remove all passkeys</button>
+</form>
 <button id="logout">Sign out</button>
 <section hidden id="admin">
 <h2>Manage access</h2>
@@ -92,7 +99,21 @@ async function refresh() {
     el("people").append(row);
   }
 }
+function afterLogin() {
+  location.replace(request ? "/auth/desktop?request=" + encodeURIComponent(request) : "/");
+}
+async function usePasskey(action, data) {
+  const start = await api("passkeys/" + action + "/start", data);
+  const options = start.options.publicKey;
+  const credential = action === "register"
+    ? await navigator.credentials.create({publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options)})
+    : await navigator.credentials.get({publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options)});
+  await api("passkeys/" + action + "/finish", {id:start.id, credential:credential.toJSON()});
+}
 async function init() {
+  const config = await api("config");
+  const passkeys = config.passkeys && window.PublicKeyCredential?.parseCreationOptionsFromJSON &&
+    PublicKeyCredential.parseRequestOptionsFromJSON && PublicKeyCredential.prototype.toJSON;
   if (path === "/auth/desktop") {
     el("approval").hidden = false;
     el("confirm").onclick = async () => {
@@ -109,10 +130,31 @@ async function init() {
       el("account").hidden = true;
       statusLine.textContent = "Signed out of MagicMtn.";
     };
+    if (passkeys) {
+      const keys = el("passkeys");
+      keys.hidden = false;
+      keys.onsubmit = async event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(keys));
+        keys.reset();
+        if (event.submitter.value === "remove") {
+          if (!confirm("Remove all passkeys and sign out on every device?")) return;
+          await api("passkeys/remove",data);
+          location.replace("/auth/login");
+          return;
+        }
+        try {
+          await usePasskey("register",data);
+          statusLine.textContent = "Passkey added.";
+        } catch {
+          statusLine.textContent = "Could not add this passkey. Check your password and try again.";
+        }
+      };
+    }
     if (user.role !== "admin") return;
     el("admin").hidden = false;
     const form = el("manage");
-    if (!(await api("config")).oidc) {
+    if (!config.oidc) {
       form.elements.action.add(new Option("Invite a user","invite"));
       form.elements.action.add(new Option("Reset password","reset"));
     }
@@ -128,6 +170,18 @@ async function init() {
   } else {
     const form = el("credentials");
     form.hidden = false;
+    if (passkeys && path === "/auth/login") {
+      el("passLogin").hidden = false;
+      el("passLogin").onclick = async () => {
+        if (!form.elements.email.reportValidity()) return;
+        try {
+          await usePasskey("login",{email:form.elements.email.value});
+          afterLogin();
+        } catch {
+          statusLine.textContent = "Could not sign in with this passkey. Try your password.";
+        }
+      };
+    }
     if (path === "/auth/enroll") {
       form.elements.password.autocomplete = "new-password";
       form.elements.password.minLength = 15;
@@ -137,7 +191,7 @@ async function init() {
     form.onsubmit = async event => {
       event.preventDefault();
       await api(path.split("/").pop(), {...Object.fromEntries(new FormData(form)), token});
-      location.replace(request ? "/auth/desktop?request=" + encodeURIComponent(request) : "/");
+      afterLogin();
     };
   }
 }
