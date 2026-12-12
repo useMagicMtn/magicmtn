@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace access · MagicMtn</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#242420;font:16px/1.5 system-ui}
+main{max-width:38rem;margin:7vh auto;padding:2rem}h1{letter-spacing:-.04em}
+input,button,select,output{display:block;border-radius:.5rem;border:1px solid #ccc;padding:.7rem;font:inherit;margin:.4rem 0 1rem;width:100%}
+button{background:#232622;color:white;cursor:pointer}output{overflow-wrap:anywhere}
+a{color:#155c48}li{padding:.8rem 0;overflow-wrap:anywhere}li button{display:inline;width:auto;margin:.3rem .2rem 0 0;padding:.3rem .6rem}
+[hidden]{display:none}
+</style>
+<main>
+<a href="/">MagicMtn</a>
+<h1>Workspace access</h1>
+<p role="alert" id="status"></p>
+<form hidden id="credentials">
+<label>Email<input type="email" required name="email" autocomplete="username"></label>
+<label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+<button>Sign in</button>
+</form>
+<section hidden id="account">
+<p id="identity"></p>
+<button id="logout">Sign out</button>
+<section hidden id="admin">
+<h2>Manage access</h2>
+<form id="manage">
+<label>Action<select name="action"><option value="service">Create a service token</option></select></label>
+<label>Account email<input name="email" type="email" required></label>
+<label>Role<select name="role"><option>viewer</option><option>member</option><option>admin</option></select></label>
+<button>Continue</button>
+</form>
+<output hidden id="result"></output>
+<ul id="people"></ul>
+</section>
+</section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const path = location.pathname;
+const token = location.hash.slice(1);
+history.replaceState(null, "", path + location.search);
+const statusLine = el("status");
+async function api(route, data) {
+  statusLine.textContent = "";
+  const response = await fetch("/auth/" + route, data ? {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)
+  } : {});
+  if (!response.ok) {
+    statusLine.textContent = response.status === 429 ? "Try again in a moment." :
+      "Could not complete this request. Check your credentials, permissions or link.";
+    throw Error("Request failed");
+  }
+  return response.json();
+}
+async function refresh() {
+  const people = await api("admin", {action:"list"});
+  el("people").replaceChildren();
+  for (const person of people) {
+    const row = document.createElement("li");
+    row.textContent = person.email + " · " + person.role + (person.service ? " · service" : "");
+    row.append(document.createElement("br"));
+    for (const action of [person.enabled ? "disable" : "enable", "revoke"]) {
+      const button = document.createElement("button");
+      button.textContent = action === "revoke" ? "Revoke sessions" : action;
+      button.onclick = async () => {
+        if (!confirm(button.textContent + " for " + person.email + "?")) return;
+        await api("admin", {action,id:person.id});
+        await refresh();
+      };
+      row.append(button);
+    }
+    if (!person.service && el("manage").elements.action.options.length > 1) {
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", "Role for " + person.email);
+      for (const role of ["viewer","member","admin"]) select.add(new Option(role,role,false,role === person.role));
+      select.onchange = async () => {
+        if (confirm("Change the role for " + person.email + " and revoke their current sessions?")) {
+          await api("admin", {action:"role", id:person.id, role:select.value});
+        }
+        await refresh();
+      };
+      row.append(select);
+    }
+    el("people").append(row);
+  }
+}
+async function init() {
+  if (path === "/auth/account") {
+    const user = await api("me");
+    el("identity").textContent = user.email + " · " + user.role;
+    el("account").hidden = false;
+    el("logout").onclick = async () => {
+      await api("logout", {});
+      el("account").hidden = true;
+      statusLine.textContent = "Signed out of MagicMtn.";
+    };
+    if (user.role !== "admin") return;
+    el("admin").hidden = false;
+    const form = el("manage");
+    if (!(await api("config")).oidc) {
+      form.elements.action.add(new Option("Invite a user","invite"));
+      form.elements.action.add(new Option("Reset password","reset"));
+    }
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const result = await api("admin", Object.fromEntries(new FormData(form)));
+      el("result").hidden = false;
+      el("result").textContent = result.token || result.url;
+      form.reset();
+      await refresh();
+    };
+    await refresh();
+  } else {
+    const form = el("credentials");
+    form.hidden = false;
+    if (path === "/auth/enroll") {
+      form.elements.password.autocomplete = "new-password";
+      form.elements.password.minLength = 15;
+      form.querySelector("button").textContent = "Set password and sign in";
+      statusLine.textContent = "Choose a password of at least 15 characters.";
+    }
+    form.onsubmit = async event => {
+      event.preventDefault();
+      await api(path.split("/").pop(), {...Object.fromEntries(new FormData(form)), token});
+      location.replace("/");
+    };
+  }
+}
+init();
+</script>
+</html>

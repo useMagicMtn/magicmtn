@@ -1,5 +1,5 @@
 {
-  "checksum": "50786a05f343be131f5e59e18a2aecfdae7b0a2f3149a6f4bd293c864b76be43",
+  "checksum": "4054b708f058ba42e142ab0a5d5f94560a22e6b6fddea582869f51dea251c6ee",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -7021,6 +7021,10 @@
           {
             "id": "tokio 1.53.2",
             "target": "tokio"
+          },
+          {
+            "id": "toml 0.8.23",
+            "target": "toml"
           },
           {
             "id": "tracing 0.1.44",

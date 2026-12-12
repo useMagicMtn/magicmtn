@@ -84,3 +84,7 @@ By default, the server stores `magicmtn.sqlite3` and its private `connection.jso
 | `MAGICMTN_LOCAL_DIRECTORY`  | Override the database, credential, and lock directory. Set the same value for the server and local CLI commands.                       |
 
 Each local directory supports one running server. This command uses bundled SQLite and has no PostgreSQL selection option.
+
+## Shared workspace
+
+Use `magic server start --auth-config /etc/magicmtn/auth.toml` for a shared workspace behind HTTPS. Follow the [self-hosting guide](https://github.com/useMagicMtn/magicmtn/blob/main/docs/self-hosting.md) to configure PostgreSQL, sign-in and workspace roles.

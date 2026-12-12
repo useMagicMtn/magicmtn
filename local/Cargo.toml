@@ -8,6 +8,7 @@ description = "Single-user local assembly of the MagicMtn engine"
 
 [dependencies]
 magicmtn-auth = { path = "../auth", features = ["postgres"] }
+toml = "0.8"
 base64 = "0.22"
 magicmtn-web-ui = { path = "../web-ui" }
 magicmtn-sdk = { path = "../sdk/rust/magicmtn-sdk" }

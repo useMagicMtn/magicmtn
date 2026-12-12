@@ -15,3 +15,5 @@ Approve access in the browser, then return to your terminal. If the browser does
 | Flag | Required | Description |
 | --- | --- | --- |
 | `--client <CLIENT>` | No | Application requesting access: `cli` or `pi`. Defaults to `cli`. |
+
+For a shared workspace, run `magic --server-url https://magic.example.org login` and approve access in the browser. On a workspace host with local accounts, `magic --local login --recover user@example.org` issues a one-use password reset link.
