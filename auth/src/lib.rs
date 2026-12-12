@@ -112,5 +112,7 @@ pub const SESSION_SECONDS: u32 = 7 * 24 * 60 * 60;
 
 #[cfg(feature = "postgres")]
 pub mod challenge;
+#[cfg(feature = "passkeys")]
+pub mod passkeys;
 #[cfg(feature = "postgres")]
 pub mod sessions;

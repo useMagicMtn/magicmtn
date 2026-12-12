@@ -3,6 +3,8 @@
 mod accounts;
 mod desktop;
 mod oidc;
+#[cfg(feature = "passkeys")]
+mod passkeys;
 
 use anyhow::{ensure, Context, Result};
 use axum::{
@@ -150,6 +152,15 @@ impl Host {
         let browser = Router::new().route("/auth/desktop/approve", post(desktop::approve));
         let pages = pages.route("/auth/account", get(page));
         let public = desktop::public().route("/auth/config", get(config));
+        #[cfg(feature = "passkeys")]
+        let (public, browser) = if self.provider.is_none() {
+            (
+                public.merge(passkeys::public()),
+                browser.merge(passkeys::private()),
+            )
+        } else {
+            (public, browser)
+        };
         let public = if self.provider.is_some() {
             public
                 .route("/auth/login", get(oidc::start))
@@ -269,7 +280,9 @@ async fn page() -> Html<&'static str> {
     Html(include_str!("account.html"))
 }
 async fn config(State(h): State<Host>) -> Json<Value> {
-    Json(json!({"origin":h.origin,"mode":"standalone","oidc":h.provider.is_some()}))
+    Json(
+        json!({"origin":h.origin,"mode":"standalone","oidc":h.provider.is_some(),"passkeys":cfg!(feature="passkeys") && h.provider.is_none()}),
+    )
 }
 
 async fn logout(

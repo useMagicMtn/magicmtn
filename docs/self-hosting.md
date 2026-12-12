@@ -57,6 +57,12 @@ Run `magic login` on the host as the service account. Open the printed setup lin
 
 Open **Account** to invite people, change roles, revoke sessions, disable accounts and issue password resets. Deliver each one-use link to the intended user through a private channel. Invitations and resets expire after 15 minutes. If the administrator loses access, run `magic --local login --recover admin@example.org` on the host. Completing recovery revokes the account's sessions.
 
+### Passkeys for local accounts
+
+Build the server with `cargo build --locked --release -p magicmtn-cli --features passkeys` on a host with OpenSSL development libraries. Use the resulting `target/release/magic` binary for the server. Workstations use the regular CLI.
+
+Use a browser with WebAuthn JSON support. Open **Account**, confirm your password and choose **Add a passkey**. To sign in, enter your email and choose **Sign in with a passkey**. Removing passkeys or resetting your password revokes existing sessions and removes all registered passkeys.
+
 ## OpenID Connect
 
 Configure a confidential authorization-code client in your identity provider, for example Keycloak. Register the exact redirect URI `https://magic.example.org/auth/callback`. Include a verified email and a `groups` array in the signed ID token. Enable passkeys or MFA in your identity provider. Store the client secret in a file readable by the service account.

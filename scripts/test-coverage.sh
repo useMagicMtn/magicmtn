@@ -10,7 +10,7 @@ python="${COVERAGE_PYTHON:-python3}"
 for dependency in fish caddy openssl; do
   command -v "$dependency" >/dev/null
 done
-cargo llvm-cov --workspace --features magicmtn-local/postgres-tests --locked --no-report -- --test-threads=1
+cargo llvm-cov --workspace --features magicmtn-local/postgres-tests,magicmtn-local/passkeys --locked --no-report -- --test-threads=1
 (
   # show-env uses the directory directly; llvm-cov uses this subdirectory itself.
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/llvm-cov-target"

@@ -58,7 +58,7 @@ pub(super) async fn revoke(State(h): State<Host>) -> Web<Json<Value>> {
     Ok(Json(json!({"signed_out":true})))
 }
 
-fn email(value: &str) -> Web<String> {
+pub(super) fn email(value: &str) -> Web<String> {
     let value = value.trim().to_lowercase();
     if value.len() > 254
         || value.chars().any(|c| c.is_control() || c.is_whitespace())
@@ -120,6 +120,16 @@ pub(super) async fn enroll(State(h): State<Host>, Json(input): Json<Credentials>
         .await
         .map_err(storage)?
         .ok_or(INVALID)?;
+        sqlx::query("DELETE FROM user_passkeys WHERE user_id=$1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
+        sqlx::query("DELETE FROM auth_challenges WHERE user_id=$1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
         sqlx::query("DELETE FROM sessions WHERE principal=$1")
             .bind(id)
             .execute(&mut *tx)
@@ -138,8 +148,13 @@ pub(super) async fn password(
     Json(input): Json<Credentials>,
 ) -> Web<Response> {
     let address = email(&input.email)?;
+    let (tx, id) = confirm(&h, address, input.password).await?;
+    signed_in(tx, id).await
+}
+
+pub(super) async fn rate(h: &Host, address: &str) -> Web<()> {
     // Keep the number of buckets bounded even for arbitrary submitted emails.
-    let bucket = digest(&address);
+    let bucket = digest(address);
     let count:i32=sqlx::query_scalar("INSERT INTO login_attempts VALUES($1,1,now()+interval '1 minute')
         ON CONFLICT(bucket) DO UPDATE SET attempts=CASE WHEN login_attempts.expires_at<=now() THEN 1 ELSE login_attempts.attempts+1 END,
         expires_at=CASE WHEN login_attempts.expires_at<=now() THEN excluded.expires_at ELSE login_attempts.expires_at END RETURNING attempts")
@@ -147,6 +162,15 @@ pub(super) async fn password(
     if count > 10 {
         return Err(StatusCode::TOO_MANY_REQUESTS);
     }
+    Ok(())
+}
+
+pub(super) async fn confirm(
+    h: &Host,
+    address: String,
+    password: String,
+) -> Web<(sqlx::Transaction<'static, sqlx::Postgres>, Uuid)> {
+    rate(h, &address).await?;
     let permit = h
         .hashing
         .clone()
@@ -164,7 +188,7 @@ pub(super) async fn password(
     let valid = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         if let Some(hash) = candidate {
-            verify_password(&input.password, &hash)
+            verify_password(&password, &hash)
         } else {
             let _ = hash_password(&secret());
             false
@@ -184,7 +208,7 @@ pub(super) async fn password(
         .await
         .map_err(storage)?
         .ok_or(INVALID)?;
-    signed_in(tx, id).await
+    Ok((tx, id))
 }
 
 #[derive(Deserialize)]
