@@ -1,5 +1,5 @@
 {
-  "checksum": "69b6dd7bfd58cc892c2ab02ab04f137db93fa8918a75ae458c48a1aa9ff4e780",
+  "checksum": "50786a05f343be131f5e59e18a2aecfdae7b0a2f3149a6f4bd293c864b76be43",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -6652,6 +6652,9 @@
     },
     "magicmtn-auth 0.1.0": {
       "common_attrs": {
+        "crate_features": [
+          "postgres"
+        ],
         "deps": [
           {
             "id": "anyhow 1.0.104",
@@ -6678,8 +6681,20 @@
             "target": "rand"
           },
           {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          },
+          {
             "id": "sha2 0.10.9",
             "target": "sha2"
+          },
+          {
+            "id": "sqlx 0.9.1",
+            "target": "sqlx"
+          },
+          {
+            "id": "uuid 1.27.0",
+            "target": "uuid"
           }
         ],
         "edition": "2021"
