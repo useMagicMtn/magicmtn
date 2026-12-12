@@ -1,5 +1,7 @@
 # Run MagicMtn locally
 
+For team access over HTTPS, see [Run a shared MagicMtn workspace](self-hosting.md).
+
 Run sandboxes on your Mac through a single-user MagicMtn server. The server stores resource records in bundled SQLite and uses providers installed on your computer.
 
 ## Prepare your machine

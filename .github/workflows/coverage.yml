@@ -50,7 +50,7 @@ jobs:
       - name: Install CLI fixture dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fish caddy openssl
+          sudo apt-get install -y fish caddy openssl postgresql-client
           python3 -m venv "$RUNNER_TEMP/coverage-python"
           "$RUNNER_TEMP/coverage-python/bin/pip" install -r runtime/requirements.txt
       - name: Generate Rust and CLI coverage

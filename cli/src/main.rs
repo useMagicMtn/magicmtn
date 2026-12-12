@@ -110,7 +110,7 @@ fn cloud_is_default_and_server_selection_is_explicit() {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Run the single-user MagicMtn server on this machine
+    /// Run a local or shared MagicMtn server on this machine
     #[command(display_order = 8)]
     Server {
         #[command(subcommand)]
@@ -137,6 +137,9 @@ enum Commands {
         /// Application initiating the browser sign-in
         #[arg(long, value_parser = ["cli", "pi"], default_value = "cli")]
         client: String,
+        /// Issue a password reset link from the workspace host
+        #[arg(long, value_name = "EMAIL")]
+        recover: Option<String>,
     },
     /// Revoke local dashboard sessions or sign out of the remote server
     #[command(display_order = 1001)]
@@ -224,6 +227,9 @@ enum ServerCommands {
         /// Read server settings from this TOML file (default: ./magicmtn.toml)
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
+        /// Serve a shared workspace behind HTTPS using this authentication configuration
+        #[arg(long, value_name = "PATH")]
+        auth_config: Option<PathBuf>,
         #[arg(long, default_value = "127.0.0.1:1924")]
         bind: std::net::SocketAddr,
         /// Loopback address for the web dashboard
@@ -758,6 +764,7 @@ async fn run(mut cli: Cli) -> Result<()> {
         return match command {
             ServerCommands::Start {
                 config,
+                auth_config,
                 bind,
                 ui_bind,
                 ttl_seconds,
@@ -769,7 +776,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                 let directory = std::path::absolute(magicmtn_local::directory()?)?;
                 let mut running = mode::server()?;
                 drop(transition);
-                magicmtn_local::run_with_ready(
+                magicmtn_local::serve(
                     magicmtn_local::Options {
                         configuration: config,
                         bind,
@@ -779,6 +786,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                         directory: directory.clone(),
                         provider_directory: configuration::directory()?.join("providers"),
                     },
+                    auth_config,
                     || {
                         mode::ready(&mut running, &directory)?;
                         mode::select(&mode::Selection::Local { directory })
@@ -951,19 +959,28 @@ async fn run(mut cli: Cli) -> Result<()> {
             )
             .await;
         }
-        Commands::Login { .. } if local => {
+        Commands::Login { recover, .. } if local => {
             use std::io::IsTerminal;
-            let response = api
-                .request(reqwest::Method::POST, "dashboard/login", None)
-                .await?;
+            let response = if let Some(email) = recover {
+                api.request(
+                    reqwest::Method::POST,
+                    "dashboard/recover",
+                    Some(json!({"email":email})),
+                )
+                .await?
+            } else {
+                api.request(reqwest::Method::POST, "dashboard/login", None)
+                    .await?
+            };
             let url =
                 reqwest::Url::parse(response["url"].as_str().context("missing dashboard link")?)?;
             anyhow::ensure!(
-                url.scheme() == "http"
-                    && url.host_str().is_some_and(|h| h.ends_with(".localhost")
-                        || h.trim_matches(['[', ']'])
-                            .parse::<std::net::IpAddr>()
-                            .is_ok_and(|ip| ip.is_loopback())),
+                url.scheme() == "https"
+                    || url.scheme() == "http"
+                        && url.host_str().is_some_and(|h| h.ends_with(".localhost")
+                            || h.trim_matches(['[', ']'])
+                                .parse::<std::net::IpAddr>()
+                                .is_ok_and(|ip| ip.is_loopback())),
                 "invalid local dashboard link"
             );
             println!("{url}");
@@ -978,7 +995,10 @@ async fn run(mut cli: Cli) -> Result<()> {
             println!("Signed out of all local dashboard sessions.");
             return Ok(());
         }
-        Commands::Login { client } => return authentication::login(&api, &client).await,
+        Commands::Login {
+            recover: Some(_), ..
+        } => bail!("password recovery requires a running local workspace host"),
+        Commands::Login { client, .. } => return authentication::login(&api, &client).await,
         Commands::Logout => return authentication::logout(&api).await,
         Commands::Whoami => {
             if local {
@@ -1011,16 +1031,17 @@ async fn run(mut cli: Cli) -> Result<()> {
             connection,
             notes,
         } => {
+            let standalone = local;
             anyhow::ensure!(
-                !local || (model.is_none() && pi_connection.is_none()),
-                "local sandboxes use the agent's own inference; omit --model and --pi-connection"
+                !standalone || (model.is_none() && pi_connection.is_none()),
+                "standalone sandboxes use the agent's own inference; omit --model and --pi-connection"
             );
             anyhow::ensure!(
-                local || image.is_some() || (provider.is_none() && notes.is_none()),
+                standalone || image.is_some() || (provider.is_none() && notes.is_none()),
                 "--provider and --notes require --image on the Cloud server"
             );
             let key = uuid::Uuid::new_v4();
-            let (route, mut body) = if local {
+            let (route, mut body) = if standalone {
                 let mut body =
                     json!({"provider":provider.unwrap_or_default(),"idempotency_key":key});
                 if let Some(image) = image {

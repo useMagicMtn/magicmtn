@@ -1,0 +1,234 @@
+use super::*;
+use axum::body::{to_bytes, Body};
+use tower::ServiceExt;
+
+const ORIGIN: &str = "https://workspace.example";
+struct Client {
+    app: Router,
+    cookie: String,
+}
+
+impl Client {
+    async fn send(
+        &self,
+        path: &str,
+        data: Option<Value>,
+        token: Option<&str>,
+    ) -> (StatusCode, Value, String) {
+        let mut request = Request::builder()
+            .uri(path)
+            .header("host", "workspace.example");
+        if let Some(token) = token {
+            request = request.header("authorization", format!("Bearer {token}"));
+        } else {
+            request = request
+                .header("cookie", &self.cookie)
+                .header("origin", ORIGIN);
+        }
+        let request = if let Some(data) = data {
+            request
+                .method("POST")
+                .header("content-type", "application/json")
+                .body(Body::from(data.to_string()))
+        } else {
+            request.body(Body::empty())
+        }
+        .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let cookie = response
+            .headers()
+            .get("set-cookie")
+            .map(|v| {
+                let value = v.to_str().unwrap();
+                assert!(
+                    value.contains("HttpOnly")
+                        && value.contains("Secure")
+                        && value.contains("SameSite=Lax")
+                );
+                value.split(';').next().unwrap().to_owned()
+            })
+            .unwrap_or_default();
+        let bytes = to_bytes(response.into_body(), 100000).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            cookie,
+        )
+    }
+    async fn post(&self, path: &str, data: Value) -> Value {
+        let (status, body, _) = self.send(path, Some(data), None).await;
+        assert_eq!(status, 200, "{path}");
+        body
+    }
+}
+
+fn fragment(link: &Value) -> &str {
+    link["url"].as_str().unwrap().split_once('#').unwrap().1
+}
+
+#[sqlx::test(migrations = "./auth_migrations")]
+async fn workspace_auth(pool: PgPool) {
+    sqlx::query("INSERT INTO workspace(installation,origin,authority) VALUES(gen_random_uuid(),$1,'password')").bind(ORIGIN).execute(&pool).await.unwrap();
+    let host = Host {
+        origin: ORIGIN.into(),
+        pool,
+
+        hashing: Arc::new(tokio::sync::Semaphore::new(2)),
+    };
+    let api = Router::new().route(
+        "/v1/sandboxes",
+        get(|| async { "read" }).post(|| async { "create" }),
+    );
+    let mut client = Client {
+        app: host.router(Router::new(), api),
+        cookie: String::new(),
+    };
+    let operator = Client {
+        app: host.controls(),
+        cookie: String::new(),
+    };
+    assert_eq!(
+        client
+            .send("/dashboard/login", Some(json!({})), None)
+            .await
+            .0,
+        404
+    );
+    let setup = operator.post("/dashboard/login", json!({})).await;
+    let password = &secret();
+    let credentials =
+        json!({"email":"owner@example.test","password":password,"token":fragment(&setup)});
+    let (status, _, session) = client
+        .send("/auth/enroll", Some(credentials.clone()), None)
+        .await;
+    assert_eq!(status, 200);
+    client.cookie = session;
+    assert_eq!(
+        client.send("/auth/enroll", Some(credentials), None).await.0,
+        401
+    );
+    assert_eq!(
+        operator.post("/dashboard/login", json!({})).await["url"],
+        format!("{ORIGIN}/auth/login")
+    );
+    assert_eq!(
+        client.post("/auth/admin", json!({"action":"list"})).await[0]["role"],
+        "admin"
+    );
+    for malformed in [
+        json!({"action":"role","role":"member"}),
+        json!({"action":"invite","email":"a@example.test","role":"owner"}),
+        json!({"action":"service"}),
+        json!({"action":"unknown"}),
+    ] {
+        assert_eq!(
+            client.send("/auth/admin", Some(malformed), None).await.0,
+            422
+        );
+    }
+    let invite = client
+        .post(
+            "/auth/admin",
+            json!({"action":"invite","email":"read@example.test","role":"viewer"}),
+        )
+        .await;
+    let enroll = json!({"email":"read@example.test","password":password,"token":fragment(&invite)});
+    let (status, _, reader) = client.send("/auth/enroll", Some(enroll), None).await;
+    assert_eq!(status, 200);
+    let viewer = Client {
+        app: client.app.clone(),
+        cookie: reader,
+    };
+    assert_eq!(
+        viewer
+            .send("/auth/admin", Some(json!({"action":"list"})), None)
+            .await
+            .0,
+        403
+    );
+    assert_eq!(viewer.send("/v1/sandboxes", None, None).await.0, 401);
+    let reset = client
+        .post(
+            "/auth/admin",
+            json!({"action":"reset","email":"read@example.test"}),
+        )
+        .await;
+    viewer.post("/auth/enroll",json!({"email":"read@example.test","token":fragment(&reset),"password":magicmtn_auth::secret()})).await;
+
+    assert_eq!(viewer.send("/auth/me", None, None).await.0, 401);
+    let people = client.post("/auth/admin", json!({"action":"list"})).await;
+    let reader_id = &people[1]["id"];
+    client
+        .post(
+            "/auth/admin",
+            json!({"action":"role","id":reader_id,"role":"member"}),
+        )
+        .await;
+    let updated = client.post("/auth/admin", json!({"action":"list"})).await;
+    assert_eq!(updated[1]["role"], "member");
+    assert_eq!(
+        client
+            .send(
+                "/auth/admin",
+                Some(json!({"action":"disable","id":people[0]["id"]})),
+                None
+            )
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        client
+            .send(
+                "/auth/admin",
+                Some(json!({"action":"service","email":"bot@example.test","role":"admin"})),
+                None
+            )
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        client
+            .send(
+                "/auth/login",
+                Some(json!({"email":"missing@example.test","password":password})),
+                None
+            )
+            .await
+            .0,
+        401
+    );
+    let svc = client
+        .post(
+            "/auth/admin",
+            json!({"action":"service","email":"bot@example.test","role":"member"}),
+        )
+        .await;
+    let token = svc["token"].as_str();
+    assert_eq!(
+        client
+            .send("/auth/admin", Some(json!({"action":"list"})), token)
+            .await
+            .0,
+        403
+    );
+    assert_eq!(client.send("/v1/sandboxes", None, None).await.0, 401);
+    assert_eq!(
+        client.send("/v1/sandboxes", Some(json!({})), token).await.0,
+        200
+    );
+    client
+        .post("/auth/admin", json!({"action":"disable","id":svc["id"]}))
+        .await;
+    assert_eq!(client.send("/v1/sandboxes", None, token).await.0, 401);
+    client.post("/auth/logout", json!({})).await;
+    assert_eq!(client.send("/auth/me", None, None).await.0, 401);
+    client
+        .post(
+            "/auth/login",
+            json!({"email":"owner@example.test","password":password}),
+        )
+        .await;
+}

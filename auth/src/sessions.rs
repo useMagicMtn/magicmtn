@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 pub const COOKIE: &str = "__Host-magicmtn_session";
 
+#[derive(Clone)]
 pub struct Credential {
     pub hash: String,
     pub browser: bool,

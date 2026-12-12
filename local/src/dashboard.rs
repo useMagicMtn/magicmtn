@@ -60,31 +60,9 @@ impl Dashboard {
             .with_state(self.clone())
     }
 
-    pub fn router(self, registry: Registry) -> Router {
-        let database = self.database.clone();
-        Router::new()
-            .route(
-                "/",
-                get(|| async { Redirect::temporary("/compute/computers") }),
-            )
-            .route(
-                "/mcp",
-                get(|| async {
-                    html(magicmtn_web_ui::McpPage {
-                        services: magicmtn_web_ui::mcp::SERVICES,
-                    })
-                }),
-            )
-            .route("/compute/computers", get(computers))
-            .route("/compute/images", get(images))
-            .with_state(database.clone())
-            .merge(crate::templates::router(database))
-            .merge(
-                Router::new()
-                    .route("/providers", get(providers))
-                    .with_state(registry),
-            )
-            .merge(magicmtn_web_ui::assets())
+    fn router(self, pages: Router) -> Router {
+        pages
+        .route("/auth/account",get(||async{Html("<!doctype html><title>MagicMtn</title><h1>Local dashboard</h1><p>Run <code>magic logout</code> on the host to revoke local sessions.</p><a href='/'>Back to dashboard</a>")}))
             .layer(middleware::from_fn_with_state(self.clone(), authenticate))
             .merge(
                 Router::new()
@@ -96,6 +74,90 @@ impl Dashboard {
             )
             .layer(middleware::from_fn_with_state(self, protect))
     }
+}
+
+pub(super) struct Routes {
+    pub public: Router,
+    pub controls: Router,
+    pub origin: String,
+    pub startup: Option<String>,
+}
+
+pub(super) async fn assemble(
+    database: Database,
+    registry: Registry,
+    address: std::net::SocketAddr,
+    host: Option<crate::production::Host>,
+    ttl_seconds: u32,
+) -> anyhow::Result<Routes> {
+    use std::io::IsTerminal;
+    let pages = pages(database.clone(), registry.clone());
+    let (public, controls, origin, startup) = if let Some(host) = host {
+        let api = crate::production::api(database, registry, ttl_seconds);
+        (
+            host.router(pages, api),
+            host.controls(),
+            host.origin.clone(),
+            None,
+        )
+    } else {
+        let local = Dashboard::new(database, address);
+        let link = if std::io::stderr().is_terminal() {
+            Some(local.link().await?)
+        } else {
+            None
+        };
+        let controls = local.controls();
+        let origin = local.origin();
+        (local.router(pages), controls, origin, link)
+    };
+    Ok(Routes {
+        public: public.layer(middleware::from_fn(headers)),
+        controls,
+        origin,
+        startup,
+    })
+}
+
+async fn headers(req: Request, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    for (name, value) in [
+        (header::CACHE_CONTROL, "no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
+fn pages(database: Database, registry: Registry) -> Router {
+    Router::new()
+        .route(
+            "/",
+            get(|| async { Redirect::temporary("/compute/computers") }),
+        )
+        .route(
+            "/mcp",
+            get(|| async {
+                html(magicmtn_web_ui::McpPage {
+                    services: magicmtn_web_ui::mcp::SERVICES,
+                })
+            }),
+        )
+        .route("/compute/computers", get(computers))
+        .route("/compute/images", get(images))
+        .with_state(database.clone())
+        .merge(crate::templates::router(database))
+        .merge(
+            Router::new()
+                .route("/providers", get(providers))
+                .with_state(registry),
+        )
+        .merge(magicmtn_web_ui::assets())
 }
 
 async fn issue(State(ui): State<Dashboard>) -> Result<Json<serde_json::Value>, StatusCode> {
@@ -201,7 +263,7 @@ async fn protect(State(ui): State<Dashboard>, request: Request, next: Next) -> R
     let headers = request.headers();
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
     let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
-    let mut response = if host != Some(&ui.authority) {
+    if host != Some(&ui.authority) {
         if request.method() == "GET" && request.uri().path() == "/" {
             Redirect::temporary(&format!("{}/", ui.origin())).into_response()
         } else {
@@ -211,18 +273,7 @@ async fn protect(State(ui): State<Dashboard>, request: Request, next: Next) -> R
         StatusCode::FORBIDDEN.into_response()
     } else {
         next.run(request).await
-    };
-    response.headers_mut().insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-        .headers_mut()
-        .insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    response
+    }
 }
 
 #[cfg(test)]
