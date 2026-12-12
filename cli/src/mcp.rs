@@ -109,10 +109,10 @@ fn validate_args(local: bool, name: &str, args: &Value) -> Result<()> {
     Ok(())
 }
 async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
-    validate_args(api.local, name, args)?;
+    validate_args(api.is_local(), name, args)?;
     ensure!(
         api.token.is_some(),
-        if api.local {
+        if api.is_local() {
             "restart the local server to refresh its private connection"
         } else {
             "Run `magic login` in your terminal, then reconnect the MCP server"
@@ -135,7 +135,7 @@ async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
                 }
                 None => uuid::Uuid::new_v4(),
             };
-            let (route, body) = if api.local {
+            let (route, body) = if api.is_local() {
                 (
                     "v1/sandboxes",
                     crate::images::creation_body(
@@ -165,7 +165,7 @@ async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
                         .await?,
                 )),
                 "sandbox_exec" | "sandbox_read_file" | "sandbox_write_file" => {
-                    let body = if api.local {
+                    let body = if api.is_local() {
                         local_execution(name, args)?
                     } else {
                         execution(name, args)?
@@ -281,7 +281,7 @@ async fn response(api: &Api, request: Value) -> Option<Value> {
             json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"magicmtn","version":env!("CARGO_PKG_VERSION")},"instructions":"Use these tools for remote sandbox work; built-in shell and file tools remain local. Never blindly retry uncertain mutations."})
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools":tools(api.local)}),
+        "tools/list" => json!({"tools":tools(api.is_local())}),
         "tools/call" => {
             let Some(name) = request["params"]["name"].as_str() else {
                 return Some(error(id, -32602, "tool name required"));
@@ -309,7 +309,7 @@ async fn response(api: &Api, request: Value) -> Option<Value> {
 pub async fn run(api: &Api, command: Commands) -> Result<()> {
     match command {
         Commands::Tools => {
-            println!("{}", tools(api.local));
+            println!("{}", tools(api.is_local()));
             return Ok(());
         }
         Commands::Call { name } => {

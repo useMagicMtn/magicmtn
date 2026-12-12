@@ -3,7 +3,7 @@ use crate::ShowFormat;
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
-pub(crate) async fn list_cloud(api: &crate::Api, format: ShowFormat) -> Result<()> {
+pub(crate) async fn list_remote(api: &crate::Api, format: ShowFormat) -> Result<()> {
     anyhow::ensure!(api.token.is_some(), "sign in first with `magic login`");
     #[derive(serde::Deserialize)]
     struct Image {
@@ -18,6 +18,9 @@ pub(crate) async fn list_cloud(api: &crate::Api, format: ShowFormat) -> Result<(
         images: Vec<Image>,
     }
     let mut response = api.request(reqwest::Method::GET, "v1/images", None).await?;
+    if api.standalone() {
+        return show_catalog(response, format);
+    }
     if matches!(format, ShowFormat::Json) {
         response["images"]
             .as_array_mut()
@@ -50,6 +53,10 @@ pub(crate) async fn list_cloud(api: &crate::Api, format: ShowFormat) -> Result<(
 
 pub(crate) async fn list_local(directory: &Path, format: ShowFormat) -> Result<()> {
     let catalog = magicmtn_local::images::catalog(directory).await?;
+    show_catalog(catalog, format)
+}
+
+fn show_catalog(catalog: serde_json::Value, format: ShowFormat) -> Result<()> {
     if matches!(format, ShowFormat::Json) {
         println!("{}", serde_json::to_string_pretty(&catalog)?);
         return Ok(());

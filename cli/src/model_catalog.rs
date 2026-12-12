@@ -173,7 +173,7 @@ async fn catalog_cached(api: &Api, cache: &Cache, force: bool) -> Result<Value> 
         .into_iter()
         .map(|revision| ("magic-catalog-models", revision))
         .collect();
-    let mut value = if force && api.local {
+    let mut value = if force && api.is_local() {
         api.request(Method::POST, "v1/pi/catalog/refresh", None)
             .await?
     } else {

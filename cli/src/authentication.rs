@@ -1,4 +1,4 @@
-use crate::Api;
+use crate::{Api, Deployment};
 use anyhow::{bail, ensure, Context, Result};
 use reqwest::{Method, Url};
 use serde_json::{json, Value};
@@ -58,7 +58,24 @@ impl Credentials {
         Ok(())
     }
 
+    /// Read the token and deployment together so commands see one saved session.
+    pub(crate) fn apply(&self, api: &mut Api) -> Result<()> {
+        let session = self.read(&api.base)?;
+        api.deployment = if session.as_ref().is_some_and(|s| s["standalone"] == true) {
+            Deployment::SelfHosted
+        } else {
+            Deployment::Cloud
+        };
+        api.token = session.and_then(|s| s["token"].as_str().map(str::to_owned));
+        Ok(())
+    }
+
+    #[cfg(test)]
     fn save(&self, server: &Url, token: &str) -> Result<()> {
+        self.save_session(server, token, false)
+    }
+
+    fn save_session(&self, server: &Url, token: &str, standalone: bool) -> Result<()> {
         let mut builder = fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(unix)]
@@ -73,10 +90,11 @@ impl Credentials {
             fs::set_permissions(&self.directory, fs::Permissions::from_mode(0o700))?;
         }
         let mut file = tempfile::NamedTempFile::new_in(&self.directory)?;
-        serde_json::to_writer(
-            &mut file,
-            &json!({"server": server.as_str(), "token": token}),
-        )?;
+        let mut session = json!({"server":server.as_str(),"token":token});
+        if standalone {
+            session["standalone"] = json!(true);
+        }
+        serde_json::to_writer(&mut file, &session)?;
         file.flush()?;
         file.as_file().sync_all()?;
         file.persist(self.path(server))
@@ -136,7 +154,7 @@ async fn auth_request(
         .context("invalid authentication response")
 }
 
-async fn start(api: &Api, client: &str) -> Result<(String, Value, Url)> {
+async fn start(api: &Api, client: &str) -> Result<(String, Value, Url, bool)> {
     let config = auth_request(api, "auth/config", None, None).await?;
     let origin = required_string(&config, "origin")?.to_owned();
     let origin_url = Url::parse(&origin)?;
@@ -155,7 +173,7 @@ async fn start(api: &Api, client: &str) -> Result<(String, Value, Url)> {
         "invalid browser sign-in URL"
     );
     url.query_pairs_mut().append_pair("client", client);
-    Ok((origin, handoff, url))
+    Ok((origin, handoff, url, config["mode"] == "standalone"))
 }
 
 async fn wait_for_approval(
@@ -215,13 +233,13 @@ pub(crate) async fn login(api: &Api, client: &str) -> Result<()> {
     } else {
         Some(crate::mode::login()?)
     };
-    let (origin, handoff, url) = start(api, client).await?;
+    let (origin, handoff, url, standalone) = start(api, client).await?;
     println!("Sign in and approve CLI access in your browser:\n{url}");
     if open_browser(&url).is_err() {
         eprintln!("Could not open a browser automatically. Open the URL above to continue.");
     }
     let token = wait_for_approval(api, &origin, &handoff, Duration::from_secs(300)).await?;
-    Credentials::new()?.save(&api.base, &token)?;
+    Credentials::new()?.save_session(&api.base, &token, standalone)?;
     if !development {
         crate::mode::select(&crate::mode::Selection::Cloud {
             server: api.base.to_string(),
@@ -261,7 +279,7 @@ pub(crate) async fn logout(api: &Api) -> Result<()> {
 }
 
 pub(crate) async fn account(api: &Api) -> Result<Value> {
-    if api.local {
+    if api.is_local() {
         return Ok(json!({"mode":"local", "signed_in":false, "server":api.base.as_str()}));
     }
     if api.token.is_none() {
@@ -580,7 +598,16 @@ mod tests {
             }))?,
         )?;
         assert_eq!(credentials.load(&server)?.as_deref(), Some("first"));
+        let mut api = Api::new(server.as_str())?;
+        credentials.apply(&mut api)?;
+        assert_eq!(api.deployment, Deployment::Cloud);
+        credentials.save_session(&server, "self-hosted", true)?;
+        credentials.apply(&mut api)?;
         credentials.save(&server, "replacement")?;
+        assert!(api.standalone() && !api.is_local());
+        assert_eq!(api.token.as_deref(), Some("self-hosted"));
+        credentials.apply(&mut api)?;
+        assert_eq!(api.deployment, Deployment::Cloud);
         assert_eq!(
             credentials.read(&server)?,
             Some(json!({"server": server.as_str(), "token": "replacement"}))
@@ -644,12 +671,12 @@ mod tests {
         api.client = reqwest::Client::builder()
             .default_headers(headers)
             .build()?;
-        let (origin, handoff, url) = start(&api, "cli").await?;
+        let (origin, handoff, url, _) = start(&api, "cli").await?;
         assert_eq!(
             url.as_str(),
             "https://control.magicmtn.ai/auth/desktop?request=request-id&client=cli"
         );
-        let (_, _, pi_url) = start(&api, "pi").await?;
+        let (_, _, pi_url, _) = start(&api, "pi").await?;
         assert_eq!(
             pi_url
                 .query_pairs()

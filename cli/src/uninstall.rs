@@ -246,7 +246,7 @@ pub(crate) async fn run(server: &str) -> Result<()> {
         return Ok(());
     }
     let mut api = Api::new(server)?;
-    api.token = authentication::Credentials::new()?.load(&api.base)?;
+    authentication::Credentials::new()?.apply(&mut api)?;
     authentication::logout(&api)
         .await
         .context("could not sign out; no installation files were removed")?;

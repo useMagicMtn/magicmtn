@@ -64,8 +64,18 @@ Open **Account** to invite people, change roles, revoke sessions, disable accoun
 | Member | Also create computers, execute commands and terminate computers.            |
 | Admin  | Also edit templates, manage accounts and create service tokens.             |
 
-Browser sessions expire after seven days. On the server host, `magic logout` revokes all browser sessions and pending sign-in links.
+Use the CLI from a workstation to sign in and approve access in your browser.
+
+```sh
+magic --server-url https://magic.example.org login
+magic whoami
+magic computer list
+magic images list
+magic logout
+```
+
+Browser and CLI sessions expire after seven days. Signing out of one revokes that session. On the server host, `magic logout` revokes all browser sessions and pending sign-in links. Use **Account** to revoke a user's CLI sessions.
 
 For automation, create a viewer or member service token in **Account** and save it in a secret manager. Send it as an HTTP bearer token to the workspace API, for example `GET /v1/sandboxes`. Service tokens expire after 30 days. Rotate by issuing a replacement, switching clients and revoking the old token.
 
-Run provider configuration, image preparation, interactive shell handoff and local Pi sessions on the host. The server applies the host's placement policy and sandbox lifetime to new computers.
+Run provider configuration, image preparation, interactive shell handoff and local Pi sessions on the host. For remote execution use `magic computer exec`. The server applies the host's placement policy and sandbox lifetime to new computers.
