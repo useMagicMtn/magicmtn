@@ -18,6 +18,8 @@ Follow [the CLI release guide](../cloud/docs/cli-releases.md) when producing a n
 
 - Use stable Semantic Versioning starting at `1.0.0`: patch for compatible fixes, minor for compatible features, and major for breaking changes to public commands, flags, configuration, or machine-readable output.
 - Every published release needs a new version. Group development changes into releases; do not bump the version for every edit or reuse a published version, even after its artifacts have been pruned.
+- Keep `CHANGELOG.md` aligned with published CLI releases and their `release/notes/VERSION.md` files. Add each new release at the top with its version, GitHub release link, publication date in UTC, and one-line bullet points matching the release notes.
+- For releases that introduce breaking changes, put those items under a `### Breaking` subsection and include any required migration in the same one-line bullet. Omit this subsection for releases without breaking changes.
 - Treat `cli/Cargo.toml` as the version source of truth. Run `python3 scripts/cli_version.py patch`, `minor`, or `major` to update it and the CLI entry in `Cargo.lock` together. Record the version with the source changes it describes.
 - Verify `magic --version` matches the intended release version on every supported platform. Run the release tests and compatibility checks required by the release guide before publishing.
 - Publish from clean, committed source with `scripts/publish-cli.py` or the CLI release workflow. Serialize publication, preserve the version and source commit in release metadata, and never overwrite published artifacts.

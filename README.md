@@ -197,7 +197,7 @@ Cargo installs `magic` in `~/.cargo/bin`; add that directory to your PATH. To bu
 
 ## Contribute
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to build and test the engine and SDK. Read the [security model](documentation/docs/security.md) for sandbox boundaries and provider trust. Send vulnerability reports through the private channel in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) to build and test the engine and SDK. See the [changelog](CHANGELOG.md) for release history. Read the [security model](documentation/docs/security.md) for sandbox boundaries and provider trust. Send vulnerability reports through the private channel in [SECURITY.md](SECURITY.md).
 
 MagicMtn is licensed under the [Apache License 2.0](LICENSE).
 
