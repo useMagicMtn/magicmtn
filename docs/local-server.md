@@ -24,9 +24,9 @@ If you previously signed in to hosted MagicMtn, run `magic logout`. Start the lo
 magic server start
 ```
 
-The server creates `~/.config/magicmtn/local/magicmtn.sqlite3` automatically and listens on `127.0.0.1:1924`. Open <http://localhost:1900> to view computers, images and their preparation status, and installed providers. In [Templates](http://localhost:1900/templates), save public GitHub repositories as `owner/repo` to clone them into `/workspace` on new computers. Open the [MCP Catalog](http://localhost:1900/mcp) to search services and find connection details for your MCP client. Sign in as `magic` with the dashboard password printed in the terminal. When server output is redirected, read the password from the private file named in the startup message. Keep this terminal open. No database service or separate SQLite installation is required.
+The server creates `~/.config/magicmtn/local/magicmtn.sqlite3` automatically and listens on `127.0.0.1:1924`. Run `magic login` in another terminal to view computers, images and their preparation status, and installed providers. In Templates, save public GitHub repositories as `owner/repo` to clone them into `/workspace` on new computers. Open the MCP Catalog to search services and find connection details for your MCP client. Each sign-in link works once within 60 seconds. Browser sessions last seven days across restarts. Run `magic logout` while the server is running to revoke all dashboard sessions and outstanding links. Keep this terminal open. No database service or separate SQLite installation is required.
 
-To view the dashboard on an internal server, run `ssh -N -L 1900:127.0.0.1:1900 user@server` from your workstation, then open <http://localhost:1900> and use the dashboard credentials from that server.
+To view the dashboard on an internal server, run `ssh -N -L 1900:127.0.0.1:1900 user@server` from your workstation, then run `magic login` on the server and open the printed link on your workstation.
 
 Starting the server selects local mode for the CLI and Pi extension. Commands use the server address and credential saved in `~/.config/magicmtn/local/connection.json`. Local mode uses your machine and works without a hosted account.
 

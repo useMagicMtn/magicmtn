@@ -23,7 +23,7 @@ impl Drop for Server {
 }
 
 #[tokio::test]
-async fn running_server_blocks_login_and_stop_releases_locks() {
+async fn running_server_signs_in_locally_and_stop_releases_locks() {
     let home = tempfile::tempdir().unwrap();
     let directory = home.path().join(".config/magicmtn/local");
     let credentials = home.path().join(".config/magicmtn/cli");
@@ -52,7 +52,10 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
             .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !fs::read_to_string(&log).unwrap().contains("Password file:") {
+    while !fs::read_to_string(&log)
+        .unwrap()
+        .contains("fresh dashboard link")
+    {
         assert!(
             server.0.try_wait().unwrap().is_none(),
             "server exited during startup"
@@ -65,17 +68,52 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
         .lines()
         .find_map(|line| line.strip_prefix("MagicMtn web UI listening on "))
         .unwrap();
-    let entry = startup
-        .lines()
-        .find_map(|line| line.strip_prefix("Dashboard username: magic  Password file: "))
+    assert!(!startup.contains('#') && !startup.contains("Password"));
+    let login = magic(home.path()).arg("login").output().unwrap();
+    assert!(
+        login.status.success(),
+        "{}",
+        String::from_utf8_lossy(&login.stderr)
+    );
+    let link = String::from_utf8(login.stdout).unwrap();
+    let token = link
+        .trim()
+        .strip_prefix(&format!("{ui}/auth/login#"))
         .unwrap();
-    let password = fs::read_to_string(entry).unwrap();
-    let client = reqwest::Client::new();
+    let host = reqwest::Url::parse(ui).unwrap();
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .resolve(host.host_str().unwrap(), "127.0.0.1:0".parse().unwrap())
+        .build()
+        .unwrap();
+    let redeem = |origin: &str| {
+        client
+            .post(format!("{ui}/auth/login"))
+            .header("origin", origin)
+            .json(&serde_json::json!({"token":token}))
+    };
+    assert_eq!(
+        redeem("https://other.example")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    let (a, b) = tokio::join!(redeem(ui).send(), redeem(ui).send());
+    let (a, b) = (a.unwrap(), b.unwrap());
+    let (ok, failed) = if a.status() == 204 { (a, b) } else { (b, a) };
+    assert_eq!(ok.status(), 204);
+    assert_eq!(failed.status(), 401);
+    let cookie = ok.headers()["set-cookie"].to_str().unwrap();
+    assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax"));
+    let cookie = cookie.split(';').next().unwrap();
     let catalog = format!("{ui}/compute/images");
     assert_eq!(client.get(&catalog).send().await.unwrap().status(), 401);
     let html = client
         .get(&catalog)
-        .basic_auth("magic", Some(password.trim()))
+        .header("cookie", cookie)
+        .header("origin", ui)
         .send()
         .await
         .unwrap()
@@ -94,7 +132,8 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
         assert!(html.contains(&format!("href=\"{path}\"")));
         let page = client
             .get(format!("{ui}{path}"))
-            .basic_auth("magic", Some(password.trim()))
+            .header("cookie", cookie)
+            .header("origin", ui)
             .send()
             .await
             .unwrap()
@@ -110,6 +149,7 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
     assert_eq!(
         client
             .put(&save_url)
+            .header("origin", ui)
             .json(&template)
             .send()
             .await
@@ -119,7 +159,8 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
     );
     client
         .put(&save_url)
-        .basic_auth("magic", Some(password.trim()))
+        .header("cookie", cookie)
+        .header("origin", ui)
         .json(&template)
         .send()
         .await
@@ -130,7 +171,8 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
     assert_eq!(
         client
             .put(&save_url)
-            .basic_auth("magic", Some(password.trim()))
+            .header("cookie", cookie)
+            .header("origin", ui)
             .json(&invalid)
             .send()
             .await
@@ -140,7 +182,8 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
     );
     let saved = client
         .get(format!("{ui}/templates"))
-        .basic_auth("magic", Some(password.trim()))
+        .header("cookie", cookie)
+        .header("origin", ui)
         .send()
         .await
         .unwrap()
@@ -153,7 +196,8 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
         assert_eq!(
             client
                 .get(format!("{ui}{path}"))
-                .basic_auth("magic", Some(password.trim()))
+                .header("cookie", cookie)
+                .header("origin", ui)
                 .send()
                 .await
                 .unwrap()
@@ -188,16 +232,30 @@ async fn running_server_blocks_login_and_stop_releases_locks() {
     assert!(error.contains("authentication service"), "{error}");
     assert!(!error.contains("magic server stop"), "{error}");
 
-    let login = magic(home.path()).arg("login").output().unwrap();
-    assert!(!login.status.success());
-    assert!(String::from_utf8_lossy(&login.stderr).contains("magic server stop"));
+    assert_eq!(
+        client
+            .put(&save_url)
+            .header("cookie", cookie)
+            .json(&template)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    let logout = magic(home.path()).arg("logout").output().unwrap();
+    assert!(logout.status.success());
+    assert_eq!(
+        client
+            .get(&catalog)
+            .header("cookie", cookie)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
     let other_directory = tempfile::tempdir().unwrap();
-    let overridden = magic(home.path())
-        .env("MAGICMTN_LOCAL_DIRECTORY", other_directory.path())
-        .arg("login")
-        .output()
-        .unwrap();
-    assert!(String::from_utf8_lossy(&overridden.stderr).contains("magic server stop"));
     let stop = magic(home.path())
         .env("MAGICMTN_LOCAL_DIRECTORY", other_directory.path())
         .args(["server", "stop"])

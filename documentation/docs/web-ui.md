@@ -4,7 +4,7 @@ title: MagicMtn Web UI
 
 The MagicMtn Web UI lets you inspect computers and images and configure the repositories your agents use in new sandboxes. It is included with the MagicMtn CLI.
 
-Start your [local server](./cli-reference/server.md#start) with `magic server start`, then open [http://localhost:1900](http://localhost:1900). Sign in as `magic` using the dashboard password printed in the terminal. When you redirect server output, the startup message gives the path to a private file containing the password.
+Start your [local server](./cli-reference/server.md#start) with `magic server start`, then open the sign-in link in the terminal. Each link works once and expires in 60 seconds. Run `magic login` for a fresh link. The browser stays signed in for seven days across restarts. Run `magic logout` while the server is running to revoke all dashboard sessions and unused links.
 
 Keep the server running while you use the Web UI. The dashboard displays the computers, images, and settings stored by that MagicMtn installation.
 

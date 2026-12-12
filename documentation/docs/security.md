@@ -54,7 +54,7 @@ The installer checks package hashes, archive paths, and size limits before activ
 
 ## Local server access
 
-`magic server start` runs a single-user server. Its API and dashboard bind to loopback addresses. The CLI authenticates API requests with a bearer credential stored in `~/.config/magicmtn/local/connection.json`; the dashboard uses a separate password printed at startup. The API rejects requests with a browser Origin header.
+`magic server start` runs a single-user server. Its API and dashboard bind to loopback addresses. The CLI authenticates API requests with a bearer credential stored in `~/.config/magicmtn/local/connection.json`. The dashboard exchanges a single-use link for a separate HTTP-only browser cookie. Links expire after 60 seconds and sessions after seven days. The API rejects requests with a browser Origin header.
 
 Protect the local operating-system account and its configuration directory. A process that can read the API credential can manage that local installation. To access the dashboard from another machine, forward its loopback port over SSH as described in the [local server guide](https://github.com/useMagicMtn/magicmtn/blob/main/docs/local-server.md#start-the-server).
 

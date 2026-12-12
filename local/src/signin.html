@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · MagicMtn</title>
+<style>
+body{margin:0;background:#faf9f6;color:#21201e;font:16px/1.6 system-ui;display:grid;place-items:center;min-height:100vh}
+main{padding:2rem;max-width:26rem}h1{letter-spacing:-.04em}code{background:#ebeae7;padding:.2em .4em;border-radius:.3em}
+</style>
+<main>
+<strong>MagicMtn</strong>
+<h1>Local dashboard</h1>
+<p role="status"></p>
+<p>Run <code>magic login</code> in your terminal to open a fresh sign-in link.</p>
+</main>
+<script>
+const token = location.hash.slice(1);
+history.replaceState(null, "", location.pathname);
+if (token && location.pathname === "/auth/login") {
+  const status = document.querySelector("[role=status]");
+  status.textContent = "Signing in…";
+  fetch("/auth/login", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({token})})
+    .then(response => {
+      if (response.ok) location.replace("/");
+      else status.textContent = "This link has expired or was already used.";
+    })
+    .catch(() => status.textContent = "Could not reach the local server.");
+}
+</script>
+</html>

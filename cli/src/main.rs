@@ -46,13 +46,9 @@ struct Cli {
 
 impl Cli {
     fn target(&self) -> Result<mode::Selection> {
-        let cloud = matches!(
+        let signing_in_or_out = matches!(
             self.command,
             Some(Commands::Login { .. } | Commands::Logout)
-        );
-        anyhow::ensure!(
-            !cloud || !self.local,
-            "Cloud login and logout use the Cloud server; omit --local"
         );
         if self.local {
             let directory = if std::env::var_os("MAGICMTN_LOCAL_DIRECTORY").is_some()
@@ -71,7 +67,10 @@ impl Cli {
                 server: server.clone(),
             });
         }
-        if cloud {
+        if signing_in_or_out {
+            if let Some(directory) = mode::running_directory()? {
+                return Ok(mode::Selection::Local { directory });
+            }
             if cfg!(feature = "development-server") && mode::selected()?.is_none() {
                 return Ok(mode::Selection::Cloud {
                     server: mode::default_server().to_owned(),
@@ -132,14 +131,14 @@ enum Commands {
     /// Update magic to the latest public release
     #[command(display_order = 6)]
     Update,
-    /// Sign in through the MagicMtn web app
+    /// Open the running local dashboard or sign in to the remote server
     #[command(display_order = 0)]
     Login {
         /// Application initiating the browser sign-in
         #[arg(long, value_parser = ["cli", "pi"], default_value = "cli")]
         client: String,
     },
-    /// Revoke the saved CLI session and sign out
+    /// Revoke local dashboard sessions or sign out of the remote server
     #[command(display_order = 1001)]
     Logout,
     /// Show your signed-in account
@@ -951,6 +950,33 @@ async fn run(mut cli: Cli) -> Result<()> {
                 &options,
             )
             .await;
+        }
+        Commands::Login { .. } if local => {
+            use std::io::IsTerminal;
+            let response = api
+                .request(reqwest::Method::POST, "dashboard/login", None)
+                .await?;
+            let url =
+                reqwest::Url::parse(response["url"].as_str().context("missing dashboard link")?)?;
+            anyhow::ensure!(
+                url.scheme() == "http"
+                    && url.host_str().is_some_and(|h| h.ends_with(".localhost")
+                        || h.trim_matches(['[', ']'])
+                            .parse::<std::net::IpAddr>()
+                            .is_ok_and(|ip| ip.is_loopback())),
+                "invalid local dashboard link"
+            );
+            println!("{url}");
+            if std::io::stdout().is_terminal() && std::env::var_os("SSH_CONNECTION").is_none() {
+                let _ = authentication::open_browser(&url);
+            }
+            return Ok(());
+        }
+        Commands::Logout if local => {
+            api.request(reqwest::Method::POST, "dashboard/logout", None)
+                .await?;
+            println!("Signed out of all local dashboard sessions.");
+            return Ok(());
         }
         Commands::Login { client } => return authentication::login(&api, &client).await,
         Commands::Logout => return authentication::logout(&api).await,

@@ -297,12 +297,8 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
         .await
         .with_context(|| format!("binding dashboard at {}", options.ui_bind))?;
     let ui_address = ui_listener.local_addr()?;
-    let password = uuid::Uuid::new_v4().simple().to_string();
-    let mut password_file = tempfile::Builder::new()
-        .prefix("dashboard-password-")
-        .tempfile_in(&options.directory)?;
-    writeln!(password_file, "{password}")?;
-    let dashboard = dashboard::router(database.clone(), registry.clone(), &password);
+    let ui = dashboard::Dashboard::new(database.clone(), ui_address);
+    let dashboard = ui.clone().router(registry.clone());
     let info = save_connection(
         &options.directory,
         format!("http://{}", listener.local_addr()?),
@@ -344,6 +340,10 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     )))
     .route("/v1/providers/refresh", refresh)
     .merge(credential_routes)
+    .merge(ui.controls().layer(middleware::from_fn_with_state(
+        Arc::new(info.token.clone()),
+        authenticate,
+    )))
     .merge(image_routes.layer(middleware::from_fn_with_state(
         Arc::new(info.token.clone()),
         authenticate,
@@ -370,15 +370,11 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     let templates = tokio::spawn(templates::run(database.clone(), registry.clone()));
     let pi_worker = tokio::spawn(pi.run());
     eprintln!("MagicMtn local server listening on {}", info.url);
-    eprintln!("MagicMtn web UI listening on http://{ui_address}");
+    eprintln!("MagicMtn web UI listening on {}", ui.origin());
     if std::io::stderr().is_terminal() {
-        eprintln!("Dashboard username: magic  Password: {password}");
-    } else {
-        eprintln!(
-            "Dashboard username: magic  Password file: {}",
-            password_file.path().display()
-        );
+        eprintln!("Sign in within 60 seconds: {}", ui.link().await?);
     }
+    eprintln!("Run `magic login` for a fresh dashboard link.");
     let mut api_stopped = stopped.clone();
     let mut ui_stopped = stopped;
     let signal = tokio::spawn(async move {
