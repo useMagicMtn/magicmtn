@@ -1,5 +1,5 @@
 {
-  "checksum": "88492dfc5852a3e47a0294c1cbe398e60f5d174ea1aed3b5cdbd9543fa0342f5",
+  "checksum": "69b6dd7bfd58cc892c2ab02ab04f137db93fa8918a75ae458c48a1aa9ff4e780",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -65,6 +65,9 @@
     "cfg(any(target_arch = \"aarch64\", target_arch = \"x86_64\", target_arch = \"x86\"))": [
       "aarch64-apple-darwin",
       "aarch64-unknown-linux-gnu",
+      "x86_64-unknown-linux-gnu"
+    ],
+    "cfg(any(target_arch = \"x86\", target_arch = \"x86_64\"))": [
       "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(target_arch = \"x86_64\", target_arch = \"x86\"))": [
@@ -501,6 +504,65 @@
         }
       ],
       "version": "1.0.104"
+    },
+    "argon2 0.5.3": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "default",
+          "password-hash",
+          "rand"
+        ],
+        "deps": {
+          "common": [
+            {
+              "id": "base64ct 1.8.3",
+              "target": "base64ct"
+            },
+            {
+              "id": "blake2 0.10.6",
+              "target": "blake2"
+            },
+            {
+              "id": "password-hash 0.5.0",
+              "target": "password_hash"
+            }
+          ],
+          "selects": {
+            "cfg(any(target_arch = \"x86\", target_arch = \"x86_64\"))": [
+              {
+                "id": "cpufeatures 0.2.17",
+                "target": "cpufeatures"
+              }
+            ]
+          }
+        },
+        "edition": "2021"
+      },
+      "library_target_name": "argon2",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "argon2",
+      "package_url": "https://github.com/RustCrypto/password-hashes/tree/master/argon2",
+      "repository": {
+        "Http": {
+          "sha256": "3c3610892ee6e0cbce8ae2700349fcf8f98adb0dbfbee85aec3c9179d29cc072",
+          "url": "https://static.crates.io/crates/argon2/0.5.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "argon2",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.5.3"
     },
     "askama 0.14.0": {
       "common_attrs": {
@@ -1247,6 +1309,38 @@
       ],
       "version": "0.23.1"
     },
+    "base64ct 1.8.3": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc"
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "base64ct",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "base64ct",
+      "package_url": "https://github.com/RustCrypto/formats",
+      "repository": {
+        "Http": {
+          "sha256": "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06",
+          "url": "https://static.crates.io/crates/base64ct/1.8.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "base64ct",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.8.3"
+    },
     "basic-toml 0.1.10": {
       "common_attrs": {
         "deps": [
@@ -1313,6 +1407,41 @@
         }
       ],
       "version": "2.13.2"
+    },
+    "blake2 0.10.6": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "digest 0.10.7",
+            "target": "digest"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "blake2",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "blake2",
+      "package_url": "https://github.com/RustCrypto/hashes",
+      "repository": {
+        "Http": {
+          "sha256": "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe",
+          "url": "https://static.crates.io/crates/blake2/0.10.6/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "blake2",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.10.6"
     },
     "block-buffer 0.10.4": {
       "common_attrs": {
@@ -2885,7 +3014,9 @@
           "block-buffer",
           "core-api",
           "default",
-          "std"
+          "mac",
+          "std",
+          "subtle"
         ],
         "deps": [
           {
@@ -2895,6 +3026,10 @@
           {
             "id": "crypto-common 0.1.7",
             "target": "crypto_common"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
           }
         ],
         "edition": "2018"
@@ -6515,7 +6650,58 @@
       ],
       "version": "0.1.0"
     },
-    "magicmtn-cli 1.3.1": {
+    "magicmtn-auth 0.1.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "anyhow 1.0.104",
+            "target": "anyhow"
+          },
+          {
+            "id": "argon2 0.5.3",
+            "target": "argon2"
+          },
+          {
+            "id": "base64 0.22.1",
+            "target": "base64"
+          },
+          {
+            "id": "hex 0.4.3",
+            "target": "hex"
+          },
+          {
+            "id": "http 1.5.0",
+            "target": "http"
+          },
+          {
+            "id": "rand 0.8.8",
+            "target": "rand"
+          },
+          {
+            "id": "sha2 0.10.9",
+            "target": "sha2"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "magicmtn_auth",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "magicmtn-auth",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "magicmtn_auth",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.0"
+    },
+    "magicmtn-cli 1.5.0": {
       "common_attrs": {
         "deps": [
           {
@@ -6610,7 +6796,7 @@
       "name": "magicmtn-cli",
       "repository": null,
       "targets": [],
-      "version": "1.3.1"
+      "version": "1.5.0"
     },
     "magicmtn-contracts 0.1.0": {
       "common_attrs": {
@@ -7689,6 +7875,54 @@
         }
       ],
       "version": "0.9.12"
+    },
+    "password-hash 0.5.0": {
+      "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "default",
+          "rand_core"
+        ],
+        "deps": [
+          {
+            "id": "base64ct 1.8.3",
+            "target": "base64ct"
+          },
+          {
+            "id": "rand_core 0.6.4",
+            "target": "rand_core"
+          },
+          {
+            "id": "subtle 2.6.1",
+            "target": "subtle"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "password_hash",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "password-hash",
+      "package_url": "https://github.com/RustCrypto/traits/tree/master/password-hash",
+      "repository": {
+        "Http": {
+          "sha256": "346f04948ba92c43e8469c1ee6736c7563d71012b17d40745260fe106aac2166",
+          "url": "https://static.crates.io/crates/password-hash/0.5.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "password_hash",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.5.0"
     },
     "percent-encoding 2.3.2": {
       "common_attrs": {
@@ -16705,6 +16939,7 @@
   },
   "direct_deps": [
     "anyhow 1.0.104",
+    "argon2 0.5.3",
     "askama 0.14.0",
     "axum 0.7.9",
     "base64 0.22.1",
@@ -16715,6 +16950,8 @@
     "flate2 1.1.10",
     "futures-util 0.3.34",
     "hex 0.4.3",
+    "http 1.5.0",
+    "rand 0.8.8",
     "reqwest 0.12.28",
     "ring 0.17.14",
     "semver 1.0.28",
@@ -16740,7 +16977,8 @@
   ],
   "workspace_members": {
     "magicmtn-assets 0.1.0": "assets",
-    "magicmtn-cli 1.3.1": "cli",
+    "magicmtn-auth 0.1.0": "auth",
+    "magicmtn-cli 1.5.0": "cli",
     "magicmtn-contracts 0.1.0": "sdk/rust/magicmtn-contracts",
     "magicmtn-engine 0.1.0": "core",
     "magicmtn-local 0.1.0": "local",

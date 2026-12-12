@@ -12,7 +12,7 @@ Run MagicMtn on your computer or an internal host to manage sandboxes through yo
 
 In another terminal, prepare Canonical for your provider, create a sandbox, and run a command. The [computer reference](../cli-reference/computer.md) covers execution, shell access, inspection, and cleanup.
 
-Open [http://localhost:1900](http://localhost:1900) and sign in with the dashboard credentials printed at startup. The [Web UI guide](../web-ui.md) explains Templates, Computers, and Images.
+Run `magic login` in another terminal to open the dashboard. The [Web UI guide](../web-ui.md) explains Templates, Computers, and Images.
 
 ## Choose your providers
 
@@ -24,7 +24,7 @@ Providers connect your installation to compute and inference services. You can u
 
 Install MagicMtn and your providers on the host that will operate the service. Start `magic server start` there. The server stores its database, configuration, and provider credentials on that host.
 
-The server's API and Web UI listen on loopback. To open its Web UI from your workstation, forward port 1900 with SSH. Run `ssh -N -L 1900:127.0.0.1:1900 USER@HOST`, replacing `USER@HOST` with your SSH destination, then open [http://localhost:1900](http://localhost:1900) using that server's dashboard credentials.
+The server's API and Web UI listen on loopback. To open its Web UI from your workstation, forward port 1900 with SSH. Run `ssh -N -L 1900:127.0.0.1:1900 USER@HOST`, replacing `USER@HOST` with your SSH destination, then run `magic login` on the server and open the printed link on your workstation.
 
 Run CLI commands on the host through SSH. Keep the server running for sandbox inspection and cleanup, and preserve its [local storage](../cli-reference/server.md#local-storage) across restarts.
 

@@ -160,7 +160,7 @@ See the [Modal provider setup guide](https://github.com/useMagicMtn/provider-mod
 
 ## Use the MagicMtn Web UI
 
-Start the server with `magic server start`, then open <http://localhost:1900> to view your computers and images, configure templates, and browse the MCP Catalog. Sign in as `magic` with the dashboard password printed in the terminal.
+Start the server with `magic server start`, then run `magic login` in another terminal to view your computers and images, configure templates, and browse the MCP Catalog.
 
 See the [Web UI guide](https://magicmtn.ai/docs/web-ui/) for a tour.
 
