@@ -106,3 +106,11 @@ mod tests {
         );
     }
 }
+
+/// Browser and approved CLI sessions have the same lifetime on every host.
+pub const SESSION_SECONDS: u32 = 7 * 24 * 60 * 60;
+
+#[cfg(feature = "postgres")]
+pub mod challenge;
+#[cfg(feature = "postgres")]
+pub mod sessions;

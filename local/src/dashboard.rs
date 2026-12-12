@@ -11,7 +11,7 @@ use magicmtn_engine::{sandbox_images, sandbox_storage::sqlite::Database};
 use magicmtn_provider_framework::host::Registry;
 use magicmtn_web_ui::{html, Computers, ImageCatalog, ProviderRelease, Providers};
 
-const AGE: u32 = 7 * 24 * 60 * 60;
+use magicmtn_auth::SESSION_SECONDS as AGE;
 const COOKIE: &str = "magicmtn_dashboard";
 
 #[derive(Clone)]
