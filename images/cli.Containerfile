@@ -11,6 +11,7 @@ WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY release ./release
 COPY cli ./cli
+COPY auth ./auth
 COPY core ./core
 COPY web-ui ./web-ui
 COPY local ./local
