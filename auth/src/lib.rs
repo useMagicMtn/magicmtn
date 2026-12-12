@@ -80,11 +80,11 @@ mod tests {
 
     #[test]
     fn passwords_and_tokens_are_compatible() {
-        assert!(hash_password("too short").is_err());
-        let pass = "a memorable test phrase";
-        let hash = hash_password(pass).unwrap();
-        assert!(verify_password(pass, &hash));
-        assert!(!verify_password("a different phrase", &hash));
+        assert!(hash_password(&secret()[..14]).is_err());
+        let pass = secret();
+        let hash = hash_password(&pass).unwrap();
+        assert!(verify_password(&pass, &hash));
+        assert!(!verify_password(&secret(), &hash));
         assert_eq!(
             digest("abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
