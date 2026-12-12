@@ -148,6 +148,52 @@ async fn workspace_auth(pool: PgPool) {
         403
     );
     assert_eq!(viewer.send("/v1/sandboxes", None, None).await.0, 401);
+    let challenge = viewer.post("/auth/desktop/start", json!({})).await;
+    let id = challenge["id"].clone();
+    let secret = challenge["secret"].as_str().unwrap();
+    let poll = json!({"id":id,"secret":secret,"account_only":true});
+    assert_eq!(
+        viewer.post("/auth/desktop/poll", poll.clone()).await["approved"],
+        false
+    );
+    viewer.post("/auth/desktop/approve", json!({"id":id})).await;
+    assert_eq!(
+        viewer
+            .send("/auth/desktop/approve", Some(json!({"id":id})), None)
+            .await
+            .0,
+        401
+    );
+    assert_eq!(
+        viewer.post("/auth/desktop/poll", poll.clone()).await["approved"],
+        true
+    );
+    assert_eq!(
+        viewer.send("/auth/desktop/poll", Some(poll), None).await.0,
+        401
+    );
+    assert_eq!(
+        viewer.send("/v1/sandboxes", None, Some(secret)).await.0,
+        200
+    );
+    assert_eq!(
+        viewer
+            .send("/v1/sandboxes", Some(json!({})), Some(secret))
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        viewer
+            .send(
+                "/auth/desktop/approve",
+                Some(json!({"id":id})),
+                Some(secret)
+            )
+            .await
+            .0,
+        403
+    );
     let reset = client
         .post(
             "/auth/admin",
@@ -155,7 +201,7 @@ async fn workspace_auth(pool: PgPool) {
         )
         .await;
     viewer.post("/auth/enroll",json!({"email":"read@example.test","token":fragment(&reset),"password":magicmtn_auth::secret()})).await;
-
+    assert_eq!(viewer.send("/auth/me", None, Some(secret)).await.0, 401);
     assert_eq!(viewer.send("/auth/me", None, None).await.0, 401);
     let people = client.post("/auth/admin", json!({"action":"list"})).await;
     let reader_id = &people[1]["id"];

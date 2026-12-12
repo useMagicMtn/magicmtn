@@ -20,6 +20,11 @@ a{color:#155c48}li{padding:.8rem 0;overflow-wrap:anywhere}li button{display:inli
 <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
 <button>Sign in</button>
 </form>
+<section hidden id="approval">
+<p>Only approve a request you started with <code>magic login</code>. The CLI will have your workspace permissions for seven days.</p>
+<button id="confirm">Approve CLI access</button>
+<a href="/">Cancel</a>
+</section>
 <section hidden id="account">
 <p id="identity"></p>
 <button id="logout">Sign out</button>
@@ -39,6 +44,7 @@ a{color:#155c48}li{padding:.8rem 0;overflow-wrap:anywhere}li button{display:inli
 <script>
 const el = id => document.getElementById(id);
 const path = location.pathname;
+const request = new URLSearchParams(location.search).get("request");
 const token = location.hash.slice(1);
 history.replaceState(null, "", path + location.search);
 const statusLine = el("status");
@@ -87,7 +93,14 @@ async function refresh() {
   }
 }
 async function init() {
-  if (path === "/auth/account") {
+  if (path === "/auth/desktop") {
+    el("approval").hidden = false;
+    el("confirm").onclick = async () => {
+      await api("desktop/approve", {id:request});
+      el("approval").hidden = true;
+      statusLine.textContent = "Approved. Return to your terminal.";
+    };
+  } else if (path === "/auth/account") {
     const user = await api("me");
     el("identity").textContent = user.email + " · " + user.role;
     el("account").hidden = false;
@@ -124,7 +137,7 @@ async function init() {
     form.onsubmit = async event => {
       event.preventDefault();
       await api(path.split("/").pop(), {...Object.fromEntries(new FormData(form)), token});
-      location.replace("/");
+      location.replace(request ? "/auth/desktop?request=" + encodeURIComponent(request) : "/");
     };
   }
 }

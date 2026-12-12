@@ -595,11 +595,18 @@ fn confirm_shell_setup(prompt: &str) -> Result<bool> {
     ))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Deployment {
+    Local,
+    SelfHosted,
+    Cloud,
+}
+
 struct Api {
     client: reqwest::Client,
     base: reqwest::Url,
     token: Option<String>,
-    local: bool,
+    deployment: Deployment,
 }
 fn http_client() -> Result<reqwest::Client> {
     Ok(http_client_builder()?.build()?)
@@ -626,6 +633,13 @@ fn http_client_builder() -> Result<reqwest::ClientBuilder> {
     Ok(builder)
 }
 impl Api {
+    fn is_local(&self) -> bool {
+        self.deployment == Deployment::Local
+    }
+    fn standalone(&self) -> bool {
+        self.deployment != Deployment::Cloud
+    }
+
     fn new(base: &str) -> Result<Self> {
         let base = reqwest::Url::parse(&format!("{}/", base.trim_end_matches('/')))?;
         anyhow::ensure!(
@@ -640,7 +654,7 @@ impl Api {
             client: http_client()?,
             base,
             token: None,
-            local: false,
+            deployment: Deployment::Cloud,
         })
     }
     fn authenticated(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -669,20 +683,20 @@ impl Api {
         for (name, value) in headers {
             request = request.header(*name, *value);
         }
-        if self.local && path.starts_with("v1/images/") && path.ends_with("/prepare") {
+        if self.is_local() && path.starts_with("v1/images/") && path.ends_with("/prepare") {
             request = request.timeout(std::time::Duration::from_secs(1800));
         }
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let response = request.send().await.context(if self.local {
+        let response = request.send().await.context(if self.is_local() {
             "could not reach the local MagicMtn server; run `magic server start` and retry"
         } else {
             "could not reach MagicMtn server"
         })?;
         let status = response.status();
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            if self.local {
+            if self.is_local() {
                 bail!("local server rejected its private credential; restart the local server and retry");
             }
             bail!("not signed in or session expired; run `magic login` for this server");
@@ -901,8 +915,8 @@ async fn run(mut cli: Cli) -> Result<()> {
         );
     }
     let mut api = Api::new(&server_url)?;
-    api.local = local;
     if let Some(directory) = local_directory {
+        api.deployment = Deployment::Local;
         let info = magicmtn_local::connection(&directory)?;
         let url = reqwest::Url::parse(&info.url)?;
         anyhow::ensure!(
@@ -916,12 +930,12 @@ async fn run(mut cli: Cli) -> Result<()> {
         );
         api.token = Some(info.token);
     } else if !matches!(command, Commands::Login { .. }) {
-        api.token = authentication::Credentials::new()?.load(&api.base)?;
+        authentication::Credentials::new()?.apply(&mut api)?;
     }
     match command {
         Commands::Images {
             command: ImageCommands::List { format },
-        } => return images::list_cloud(&api, format).await,
+        } => return images::list_remote(&api, format).await,
         Commands::Images {
             command: ImageCommands::Prepare { name, provider },
         } => return images::prepare(&api, &name, &provider).await,
@@ -1031,7 +1045,7 @@ async fn run(mut cli: Cli) -> Result<()> {
             connection,
             notes,
         } => {
-            let standalone = local;
+            let standalone = api.standalone();
             anyhow::ensure!(
                 !standalone || (model.is_none() && pi_connection.is_none()),
                 "standalone sandboxes use the agent's own inference; omit --model and --pi-connection"
@@ -1414,7 +1428,7 @@ async fn local_requests_never_request_cloud_login() {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut api = Api::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
-    api.local = true;
+    api.deployment = crate::Deployment::Local;
     api.token = Some("local-credential".into());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let error = api

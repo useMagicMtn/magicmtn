@@ -168,7 +168,7 @@ fn write_extension(directory: &std::path::Path, executable: &std::path::Path) ->
     Ok(())
 }
 pub async fn run(api: &Api, command: Commands) -> Result<()> {
-    if api.local && !matches!(&command, Commands::Account | Commands::Install) {
+    if api.is_local() && !matches!(&command, Commands::Account | Commands::Install) {
         return run_local(api, command).await;
     }
     let result = match command {

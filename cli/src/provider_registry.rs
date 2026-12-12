@@ -240,7 +240,7 @@ async fn install_package(bytes: &[u8], source: Option<(&Provider, &Artifact)>) -
             "local connection must use loopback HTTP"
         );
         let mut api = crate::Api::new(&info.url)?;
-        api.local = true;
+        api.deployment = crate::Deployment::Local;
         api.token = Some(info.token);
         api.request(reqwest::Method::POST, "v1/providers/refresh", None)
             .await
@@ -395,7 +395,7 @@ pub(crate) async fn uninstall(name: &str) -> Result<()> {
     };
     for (server, connection) in bindings.as_object().context("invalid local connections")? {
         let mut api = crate::Api::new(server)?;
-        api.token = crate::authentication::Credentials::new()?.load(&api.base)?;
+        crate::authentication::Credentials::new()?.apply(&mut api)?;
         let sandboxes = api.request(reqwest::Method::GET, "v1/sandboxes", None).await
             .with_context(|| format!("cannot check local sandbox references on {server}; sign in to that server before uninstalling"))?;
         ensure!(

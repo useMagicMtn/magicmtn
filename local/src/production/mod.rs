@@ -1,6 +1,7 @@
 //! Single workspace behind a terminating HTTPS proxy. Only the public
 //! dashboard, auth endpoints and selected sandbox routes are mounted here.
 mod accounts;
+mod desktop;
 
 use anyhow::{ensure, Context, Result};
 use axum::{
@@ -125,8 +126,9 @@ impl Host {
             )
             .route("/auth/logout", post(logout));
         let admin = Router::new().route("/auth/admin", post(accounts::manage));
+        let browser = Router::new().route("/auth/desktop/approve", post(desktop::approve));
         let pages = pages.route("/auth/account", get(page));
-        let public = Router::new()
+        let public = desktop::public()
             .route("/auth/config", get(config))
             .route("/auth/login", get(page).post(accounts::password))
             .route("/auth/enroll", get(page).post(accounts::enroll));
@@ -135,6 +137,11 @@ impl Host {
             .with_state(self.clone())
             .merge(self.protected(account.with_state(self.clone()), Access::Session))
             .merge(self.protected(admin.with_state(self.clone()), Access::Admin))
+            .merge(self.protected(browser.with_state(self.clone()), Access::Browser))
+            .merge(self.protected(
+                Router::new().route("/auth/desktop", get(page)),
+                Access::Desktop,
+            ))
             .merge(self.protected(pages, Access::Dashboard))
             .merge(self.protected(api, Access::Sandbox))
             .layer(middleware::from_fn_with_state(self.clone(), boundary))
@@ -144,6 +151,8 @@ impl Host {
 #[derive(Clone, Copy, PartialEq)]
 enum Access {
     Session,
+    Browser,
+    Desktop,
     Dashboard,
     Admin,
     Sandbox,
@@ -203,6 +212,7 @@ async fn authorize(
         Access::Sandbox => read || user.role != Role::Viewer,
         Access::Dashboard => read || user.role == Role::Admin,
         Access::Admin => credential.browser && user.role == Role::Admin && !user.service,
+        Access::Browser | Access::Desktop => credential.browser,
         Access::Session => true,
     };
     if !allowed {
@@ -214,6 +224,9 @@ async fn authorize(
 }
 
 fn anonymous(host: &Host, access: Access, req: &Request) -> Web<Response> {
+    if access == Access::Desktop {
+        return desktop::redirect(host, req);
+    }
     if access != Access::Dashboard || req.method() != "GET" {
         return Err(INVALID);
     }

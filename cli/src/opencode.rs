@@ -119,7 +119,7 @@ fn write_file(directory: &std::path::Path, name: &str, source: &str) -> Result<(
 
 pub(crate) async fn run(api: &Api, command: Commands) -> Result<()> {
     ensure!(
-        !api.local || matches!(command, Commands::Account),
+        !api.is_local() || matches!(command, Commands::Account),
         "Use /magic in OpenCode to manage local sandboxes"
     );
     let path = "v1/opencode/workspaces";

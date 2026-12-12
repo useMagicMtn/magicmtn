@@ -19,7 +19,7 @@ pub enum Commands {
 
 pub async fn run(api: &Api, command: Commands) -> Result<()> {
     if matches!(&command, Commands::Install { agent } if agent == "opencode") {
-        if !api.local {
+        if !api.is_local() {
             ensure!(api.token.is_some(), "sign in first with `magic login`");
             api.request(
                 Method::POST,
@@ -35,7 +35,7 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
         );
         return Ok(());
     }
-    if api.local && matches!(&command, Commands::Install { agent } if agent == "pi") {
+    if api.is_local() && matches!(&command, Commands::Install { agent } if agent == "pi") {
         let directory = crate::pi::install_extension()?;
         println!(
             "Installed /magic in {}. Start Pi or run /reload.",
