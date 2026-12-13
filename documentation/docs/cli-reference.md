@@ -2,7 +2,7 @@
 title: CLI Reference
 ---
 
-Use `magic` to work with MagicMtn Cloud or run a single-user sandbox server on your computer.
+Use `magic` with MagicMtn Cloud, a local server or a [shared workspace](open-source/self-hosting/index.md).
 
 ## Commands
 
@@ -23,21 +23,23 @@ Use `magic` to work with MagicMtn Cloud or run a single-user sandbox server on y
 
 ## Select a server
 
-A successful `magic login` selects Cloud. Starting a [local server](cli-reference/server.md) selects local mode for the CLI and Pi extension, using its saved address and private credential automatically:
+Starting a [local server](cli-reference/server.md) selects that installation for the CLI and Pi extension. If you have an active remote CLI session, run `magic logout` before starting the server.
 
-```sh
-magic server start
-# In another terminal:
-magic computer list
-```
+| Target           | How to select it                                          |
+| ---------------- | --------------------------------------------------------- |
+| Local server     | Run `magic server start` on the host.                     |
+| Shared workspace | Run `magic --server-url https://magic.example.org login`. |
+| MagicMtn Cloud   | Run `magic --server-url https://api.magicmtn.ai login`.   |
 
-| Option | Description |
-| --- | --- |
-| `--local` | Use the server started by `magic server start`. No Cloud login is required. Cannot be combined with `--server-url`. |
-| `--server-url <URL>` | Select a server explicitly. Login credentials remain scoped to that URL. |
+Use your workspace’s public HTTPS origin in place of the example. After remote sign-in, commands use the saved server URL. Run [`magic whoami`](cli-reference/whoami.md) to check your selection.
 
-Stop the local server and run `magic login` to switch back to Cloud. Stopping the server alone keeps local mode selected.
+While a server is running locally, [`magic login`](cli-reference/login.md) opens its dashboard and [`magic logout`](cli-reference/logout.md) revokes browser access. Stop it with `magic server stop` before remote sign-in. Stopping alone keeps local mode selected.
 
-An explicit `--server-url` selects a server for that CLI command. The selected consumer mode takes precedence over `MAGICMTN_SERVER_URL`; that environment variable supplies the default server before a mode is selected. `--local` explicitly selects the single-user server. Developer Cloud servers and their logins run independently of the selected consumer mode. The Pi extension follows the selected consumer mode.
+### Override the target
+
+- `--local` uses the host installation and its private credential.
+- `--server-url <URL>` targets one server for the command. Credentials are scoped to that URL. A successful remote login also saves the selection.
+
+Choose one flag per command. Before you select a server, `MAGICMTN_SERVER_URL` supplies the default for commands such as `magic computer list`. A saved selection takes precedence. Developer Cloud servers and their logins run independently of this selection.
 
 The local server supports sandbox creation, execution, shell access, file transfer, inspection, and termination. In local mode, Pi runs on your computer with its own model credentials and MagicMtn sandbox tools. Use the local Web UI to browse the MCP Catalog and edit templates. Cloud provides managed agent workspaces, account inference, and gateway connections.

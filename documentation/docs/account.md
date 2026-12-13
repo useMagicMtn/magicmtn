@@ -18,7 +18,7 @@ To add a passkey, sign in and enroll it from your account page.
 
 Review your sessions on the account page and revoke any you no longer use. Sign out from the app's account menu when finished on a shared computer.
 
-For the CLI, run `magic login` to approve access in your browser. Run `magic logout` to revoke that CLI session.
+With Cloud selected, run [`magic login`](./cli-reference/login.md#magicmtn-cloud) and approve access in your browser. Run [`magic logout`](./cli-reference/logout.md) to revoke that CLI session.
 
 ## Preferences and billing
 

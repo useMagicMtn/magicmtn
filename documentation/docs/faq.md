@@ -11,7 +11,11 @@ MagicMtn provides inference, routing, and sandboxed compute for agents. [MagicMt
 
 ## How do I run MagicMtn myself?
 
-[Install the CLI](./cli-basics.md#install), install a provider, and start the server with `magic server start`. Use the Web UI at [http://localhost:1900](http://localhost:1900) to inspect your installation. Follow the [open source guide](./open-source/index.md) for developer machines and internal hosts.
+For personal use, [install the CLI](./cli-basics.md#install), configure a provider and run `magic server start`. In another terminal, run `magic login` to open the [Web UI](./web-ui.md).
+
+### Can I self-host MagicMtn for a team?
+
+Yes. [Run a shared workspace](./open-source/self-hosting/index.md) behind HTTPS with PostgreSQL for accounts and sessions. Use local accounts or connect your company’s [OpenID Connect provider](./open-source/self-hosting/openid-connect.md). Members share computers, so use separate installations for teams that need isolation.
 
 ## MagicMtn Cloud
 

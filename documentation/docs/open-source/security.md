@@ -5,6 +5,14 @@ slug: /open-source/security
 
 When you run MagicMtn on your own infrastructure, you control the host, provider accounts, and data your agents can access. Protect the host and choose providers with permissions appropriate for your workloads.
 
+## Shared workspaces
+
+Keep the operator API and its credentials private to the host. Only the [HTTPS proxy](self-hosting/index.md#configure-https) should expose the shared dashboard and workspace API. Protect the local data directory and PostgreSQL backups together.
+
+Grant [viewer access](self-hosting/users-and-permissions.md) for inspection. Members can run commands on every workspace computer, use its configured services and incur provider charges. Separate teams into different installations when they need isolation.
+
+Use a [service account](self-hosting/service-accounts.md) for each automated client. Revoke its token when you retire the client.
+
 ## Provider credential broker
 
 The provider credential broker lets you save service credentials with MagicMtn and use them across workloads. Agents can use a configured service without receiving its API keys or other account secrets.

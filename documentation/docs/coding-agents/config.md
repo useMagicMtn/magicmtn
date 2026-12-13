@@ -16,10 +16,10 @@ To place Cloud-managed sandboxes on your computer, [set up a local runner](sandb
 local-sandbox = true
 ```
 
-| Option | Type | Default | Effect |
-| --- | --- | --- | --- |
-| `local-sandbox` | Boolean | `false` | Create coding sandboxes on this machine: Apple Container on macOS, Firecracker on Linux. |
-| `error-reporting` | Boolean | `true` | Send Pi session errors to Sentry in the background. |
+Both settings take Boolean values.
+
+- `local-sandbox` defaults to `false`. Set it to `true` to create coding sandboxes on this machine with Apple Container on macOS or Firecracker on Linux.
+- `error-reporting` defaults to `true` and sends Pi session errors to Sentry in the background.
 
 If the file or option is missing, MagicMtn uses cloud placement.
 
@@ -27,7 +27,7 @@ The setting applies to `magic computer new` and Pi's `/magic new`. Existing sand
 
 Set `local-sandbox = false` to use automatic cloud placement for new coding sandboxes. The local runner preserves the selected placement. Your inference settings are independent of sandbox placement.
 
-Server selection is independent of this preference. `magic login` selects the Cloud server, including when `local-sandbox = true`. `magic server start` selects the single-user local server for the CLI and Pi extension. Stop that server and run `magic login` to switch back.
+The `local-sandbox` preference controls placement within Cloud. To use a local installation instead, run `magic server start`. While it runs, `magic login` opens its dashboard. See [server selection](../cli-reference.md#select-a-server) to switch deployments.
 
 ## Pi error reporting
 

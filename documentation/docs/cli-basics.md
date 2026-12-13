@@ -79,9 +79,21 @@ Follow the [local server setup](cli-reference/server.md) to run sandboxes throug
 magic computer list
 ```
 
-Open the [Web UI](./web-ui.md) at [http://localhost:1900](http://localhost:1900) to inspect your installation. See [server selection](cli-reference.md#select-a-server) to choose a deployment explicitly.
+Run `magic login` in another terminal to open the [Web UI](./web-ui.md). If you are connected over SSH, [forward the dashboard port](open-source/index.md#run-on-an-internal-host) first.
+
+## Join a shared workspace
+
+Replace the example URL with your team’s HTTPS address. Stop any local server on your workstation with `magic server stop` before signing in.
+
+```sh
+magic --server-url https://magic.example.org login
+```
+
+Approve access in your browser. Run `magic whoami` to verify the account. Subsequent commands use this [selected server](cli-reference.md#select-a-server).
 
 ## Cloud login {#login}
+
+Stop any running local server first. If a shared workspace is selected, use `magic --server-url https://api.magicmtn.ai login` to switch to Cloud. For the default Cloud server, run the following command.
 
 ```sh
 magic login
@@ -97,7 +109,7 @@ If you belong to an organization, the CLI uses it automatically. Otherwise, it u
 magic logout
 ```
 
-This revokes your CLI session and removes its saved credentials from this computer.
+With Cloud selected, this revokes your CLI session and removes its saved credentials from this computer. See [logout](cli-reference/logout.md) for the effect on a server host.
 
 ## MCP
 

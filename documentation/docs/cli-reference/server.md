@@ -2,9 +2,11 @@
 title: server
 ---
 
-Run a single-user sandbox server on your computer with bundled SQLite. No MagicMtn account or separate database installation is required.
+Run a single-user server on your computer with bundled SQLite, or [host a shared workspace](#shared-workspace) for a team.
 
 ## start
+
+If you are signed in to a remote server, run `magic logout` before starting the local server.
 
 Install a sandbox provider and prepare its host runtime before creating sandboxes. On macOS, install [Apple Container](https://github.com/apple/container), then run:
 
@@ -26,14 +28,16 @@ Canonical is included in the local image catalog. Prepare it with `magic --local
 
 A successful start selects local mode for the CLI and Pi extension. Commands use the server’s saved address and private credential automatically. No MagicMtn account, subscription, or login is required. See the [computer command reference](computer.md) for listing, execution, and termination options.
 
-| Flag                      | Default           | Description                                                                          |
-| ------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
-| `--config <PATH>`         | `./magicmtn.toml` | Read server settings from a TOML file. An explicit path must exist.                  |
-| `--bind <ADDRESS>`        | `127.0.0.1:1924`  | Listener address and port. Must use a loopback IP address, such as `127.0.0.1:1925`. |
-| `--network <NAME>`        | Provider default  | Override the Apple Container network for new sandboxes. Use `none` for isolation.    |
-| `--ttl-seconds <SECONDS>` | `86400`           | Lifetime for new sandboxes, from 1 to 86400 seconds.                                 |
-
 Use an ID from `magic computer list` in `magic computer ssh <ID>` to open a shell, then type `exit` to return. Follow [Codex in a local sandbox](../coding-agents/codex.md) to use your ChatGPT subscription and MCP tools.
+
+### Start options
+
+- `--config <PATH>` reads server settings from a TOML file. The default is `./magicmtn.toml`. An explicit path must exist.
+- `--auth-config <PATH>` enables a [shared workspace](#shared-workspace) using a separate authentication file. Omit this flag for a new single-user installation.
+- `--bind <ADDRESS>` sets the private operator API listener. The default is `127.0.0.1:1924`.
+- `--ui-bind <ADDRESS>` sets the Web UI and shared workspace API listener. The default is `127.0.0.1:1900`. Both listeners require loopback addresses.
+- `--network <NAME>` overrides the Apple Container network for new sandboxes. Use `none` for isolation. Otherwise the provider chooses the default.
+- `--ttl-seconds <SECONDS>` sets the lifetime of new sandboxes from 1 to 86400 seconds. The default is 86400 seconds.
 
 ## Message limits
 
@@ -60,7 +64,7 @@ Run `magic agents install pi`, then start Pi or run `/reload` in an existing Pi 
 
 ## Stop and restart
 
-Press **Ctrl+C** in the server terminal to stop it. Running sandboxes remain available, and their records persist. Run `magic server start` again to resume inspection and cleanup. Expired sandboxes are cleaned up while the server is running; cleanup resumes after a restart.
+Press **Ctrl+C** in the server terminal to stop it. Running sandboxes remain available, and their records persist. Repeat your start command, including `--auth-config` for a shared workspace, to resume inspection and cleanup. Expired sandboxes are cleaned up while the server is running; cleanup resumes after a restart.
 
 To delete a sandbox and its files before stopping the server:
 
@@ -78,13 +82,17 @@ Stop the server before installing or uninstalling providers. Keep provider versi
 
 By default, the server stores `magicmtn.sqlite3` and its private `connection.json` credential in `~/.config/magicmtn/local`. Local CLI commands read that credential automatically. Keep the directory to retain your records and credential; to back it up, stop the server and copy the entire directory.
 
-| Environment variable        | Description                                                                                                                            |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `MAGICMTN_CONFIG_DIRECTORY` | Change the configuration and installed-provider directory from `~/.config/magicmtn`. Local state defaults to its `local` subdirectory. |
-| `MAGICMTN_LOCAL_DIRECTORY`  | Override the database, credential, and lock directory. Set the same value for the server and local CLI commands.                       |
+- `MAGICMTN_CONFIG_DIRECTORY` changes the configuration and installed-provider directory from `~/.config/magicmtn`. Local state defaults to its `local` subdirectory.
+- `MAGICMTN_LOCAL_DIRECTORY` overrides the database, credential and lock directory. Set the same value for the server and local CLI commands.
 
-Each local directory supports one running server. This command uses bundled SQLite and has no PostgreSQL selection option.
+Each local directory supports one running server. Both modes keep sandbox state in SQLite.
 
 ## Shared workspace
 
-Use `magic server start --auth-config /etc/magicmtn/auth.toml` for a shared workspace behind HTTPS. Follow the [self-hosting guide](https://github.com/useMagicMtn/magicmtn/blob/main/docs/self-hosting.md) to configure PostgreSQL, sign-in and workspace roles.
+Follow the [self-hosting guide](../open-source/self-hosting/index.md) to set up HTTPS and a dedicated PostgreSQL database for accounts and sessions. Start the server with your authentication file.
+
+```sh
+magic server start --auth-config /etc/magicmtn/auth.toml
+```
+
+Supply `--auth-config` every time you restart this installation. Forward HTTPS traffic to the `--ui-bind` listener. Keep the operator API on `--bind` private to the host.

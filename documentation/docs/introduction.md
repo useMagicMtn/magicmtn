@@ -16,7 +16,7 @@ Start managed agent workspaces, connect tools and repositories, and share resour
 
 Run MagicMtn on your developer machine or an internal host. Install providers for local runtimes or resources in your own infrastructure accounts, then use the CLI and Web UI to manage sandboxes.
 
-[Get started with open source MagicMtn](./open-source/index.md).
+[Start on your computer](./open-source/index.md) or [host a shared workspace](./open-source/self-hosting/index.md) for your team.
 
 ## CLI
 

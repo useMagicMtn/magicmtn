@@ -2,7 +2,7 @@
 title: images
 ---
 
-List images available in the selected deployment. `magic login` selects MagicMtn Cloud; `magic server start` selects your standalone deployment.
+List images available on the [selected server](../cli-reference.md#select-a-server). For a shared workspace, sign in from your workstation to list images and use the host to prepare them.
 
 ## list
 

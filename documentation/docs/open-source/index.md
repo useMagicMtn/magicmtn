@@ -6,6 +6,8 @@ sidebar_label: Overview
 
 Run MagicMtn on your computer or an internal host to manage sandboxes through your own providers. The open source server includes the CLI, Web UI, and SQLite storage for your installation.
 
+For a team, [run a shared workspace](self-hosting/index.md) behind HTTPS. Each person can sign in from a workstation with a local account or your organization’s identity provider.
+
 ## Start on your computer
 
 [Install the CLI](../cli-basics.md#install), choose a sandbox provider, and start its runtime. For Apple Container on macOS, follow the [local server setup](../cli-reference/server.md#start). Start MagicMtn with `magic server start` and keep the server terminal open while you work.
@@ -21,6 +23,8 @@ Providers connect your installation to compute and inference services. You can u
 [Install a provider](../providers.md), then follow its setup instructions in the [Registry](https://magicmtn.ai/registry). Use the [provider credential broker](./security.md#provider-credential-broker) to save credentials and prepare the connection for your installation.
 
 ## Run on an internal host
+
+For personal access over SSH, keep both ports private to the host. For individual team accounts and remote CLI access, use the [self-hosting guide](self-hosting/index.md).
 
 Install MagicMtn and your providers on the host that will operate the service. Start `magic server start` there. The server stores its database, configuration, and provider credentials on that host.
 

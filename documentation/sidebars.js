@@ -93,6 +93,17 @@ module.exports = {
     },
     {
       "type": "category",
+      "label": "Self-hosting",
+      "items": [
+        "open-source/self-hosting/index",
+        "open-source/self-hosting/authentication",
+        "open-source/self-hosting/openid-connect",
+        "open-source/self-hosting/users-and-permissions",
+        "open-source/self-hosting/service-accounts"
+      ]
+    },
+    {
+      "type": "category",
       "label": "Guides",
       "link": { "type": "doc", "id": "open-source/guides/index" },
       "items": ["open-source/guides/modal-apple-container", "open-source/guides/modal-firecracker", "open-source/guides/ollama-apple-container", "open-source/guides/isolated-test-suite", "open-source/guides/security-audit-apple-container"]
