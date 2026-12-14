@@ -62,6 +62,8 @@ magic --local computer new
 
 Canonical includes Python, Node.js, Pi, Codex, Git, Jujutsu, and GitHub CLI. Its exact digest is saved with the sandbox and retained across restarts. To use a custom image, add `--image alpine:3.24.1`.
 
+In Canonical, npm waits seven days after publication before selecting a new package version by default. Run `npm config get min-release-age` inside the computer to check the cooldown. To change it for a project, set `min-release-age=14` in the project's `.npmrc` for a two-week cooldown.
+
 ## exec
 
 Run a command in a sandbox and wait for its result:

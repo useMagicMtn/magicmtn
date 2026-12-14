@@ -100,6 +100,7 @@ grep -q 'libcrypto\.so\.3 =>' /tmp/node-libraries.txt
 grep -q 'libssl\.so\.3 =>' /tmp/node-libraries.txt
 npm --version
 npx --version
+test "$(npm config get min-release-age)" = 7
 npm ls --global --all > /dev/null
 node -e '
   const assert = require("node:assert/strict");
