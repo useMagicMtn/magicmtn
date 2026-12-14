@@ -1,6 +1,7 @@
 use anyhow::{bail, Context, Result};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
+use magicmtn_local::{Quantity, Wildcard};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -275,7 +276,7 @@ enum ProviderCommands {
     },
 }
 
-fn parse_quantity(value: &str) -> Result<serde_json::Value, String> {
+fn parse_quantity(value: &str) -> Result<Quantity, String> {
     let number = |s: &str| {
         s.parse::<u32>()
             .ok()
@@ -283,16 +284,16 @@ fn parse_quantity(value: &str) -> Result<serde_json::Value, String> {
             .ok_or_else(|| "expected a positive integer".to_owned())
     };
     if value == "any" {
-        return Ok(json!("any"));
+        return Ok(Quantity::Any(Wildcard::Any));
     }
     if let Some((lo, hi)) = value.split_once("..") {
         let (lo, hi) = (number(lo)?, number(hi)?);
         if lo > hi {
             return Err("range endpoints must be ordered".into());
         }
-        return Ok(json!([lo, hi]));
+        return Ok(Quantity::Range([lo, hi]));
     }
-    Ok(json!(number(value)?))
+    Ok(Quantity::Exact(number(value)?))
 }
 
 #[derive(Subcommand)]
@@ -313,13 +314,13 @@ enum ComputerCommands {
         os: String,
         /// RAM in GiB, an inclusive range such as 4..8, or any
         #[arg(long, default_value="1", value_parser=parse_quantity)]
-        ram: serde_json::Value,
+        ram: Quantity,
         /// vCPU count, inclusive range, or any
         #[arg(long, default_value="1", value_parser=parse_quantity)]
-        vcpu: serde_json::Value,
+        vcpu: Quantity,
         /// Minimum disk in GiB, inclusive range, or any (5–100 GiB provisioned)
         #[arg(long, default_value="10", value_parser=parse_quantity)]
-        disk: serde_json::Value,
+        disk: Quantity,
         #[arg(long)]
         image: Option<String>,
         /// Select a MagicMtn inference model (defaults to your saved Pi preference)

@@ -21,6 +21,7 @@ use std::sync::{Arc, LazyLock};
 
 mod dashboard;
 pub mod images;
+pub use magicmtn_engine::computer_selection::{Quantity, Wildcard};
 pub use magicmtn_engine::sandboxes::network::Network;
 mod pi;
 mod production;
