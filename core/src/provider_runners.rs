@@ -114,7 +114,7 @@ async fn claim(State(s): State<RunnerState>, h: HeaderMap) -> Reply {
         .await
         .map_err(failure)?;
     let token = Uuid::new_v4();
-    let job:Option<Value>=sqlx::query_scalar("WITH candidate AS (SELECT id FROM provider_rpc_jobs WHERE runner_id=$1 AND state='queued' AND expires_at>now() ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE provider_rpc_jobs j SET state='dispatched',lease_token=$2 FROM candidate c WHERE j.id=c.id RETURNING jsonb_build_object('id',j.id,'lease_token',j.lease_token,'binding',j.binding,'operation',j.operation,'expires_at',j.expires_at)")
+    let job:Option<Value>=sqlx::query_scalar("WITH candidate AS (SELECT id FROM provider_rpc_jobs WHERE runner_id=$1 AND state='queued' AND operation->>'name' NOT IN ('sandbox_create','computer_create') AND expires_at>now() ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE provider_rpc_jobs j SET state='dispatched',lease_token=$2 FROM candidate c WHERE j.id=c.id RETURNING jsonb_build_object('id',j.id,'lease_token',j.lease_token,'binding',j.binding,'operation',j.operation,'expires_at',j.expires_at)")
         .bind(id).bind(token).fetch_optional(&s.pool).await.map_err(failure)?;
     Ok(Json(json!({"job":job})))
 }
@@ -136,7 +136,7 @@ async fn result(
     } else {
         "failed"
     };
-    let changed=sqlx::query("UPDATE provider_rpc_jobs SET state=$4,result=$5 WHERE id=$1 AND runner_id=$2 AND lease_token=$3 AND ((state='dispatched' AND expires_at>now()) OR (state IN ('dispatched','uncertain') AND $4='completed' AND ((operation->>'name' IN ('sandbox_create','computer_create') AND $5#>>'{ok,kind}'='sandbox') OR (operation->>'name'='inference_deployment_create' AND $5#>>'{ok,kind}'='inference_deployment'))))")
+    let changed=sqlx::query("UPDATE provider_rpc_jobs SET state=$4,result=$5 WHERE id=$1 AND runner_id=$2 AND lease_token=$3 AND ((state='dispatched' AND expires_at>now()) OR (state IN ('dispatched','uncertain') AND $4='completed' AND ((operation->>'name' IN ('sandbox_create','computer_create','sandbox_create_v2','computer_create_v2') AND $5#>>'{ok,kind}'='sandbox') OR (operation->>'name'='inference_deployment_create' AND $5#>>'{ok,kind}'='inference_deployment'))))")
         .bind(id).bind(runner).bind(body.lease_token).bind(state).bind(json!(body.outcome)).execute(&s.pool).await.map_err(failure)?;
     if changed.rows_affected() != 1 {
         return Err(failure("result fenced"));

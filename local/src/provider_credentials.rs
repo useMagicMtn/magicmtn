@@ -626,7 +626,7 @@ while IFS= read -r frame; do
       *'"name":"provider_configure"'*)
         case "$frame" in *'"state_directory":"__STATE_ROOT__/'*) ;; *) exit 1 ;; esac
         printf 'setup\n' >> '__SETUP_LOG__'; reply "$id" '{"kind":"configured_connection","value":{"account":"'"$account"'","configuration":{"MAGICMTN_FIXTURE_APP_ID":"app-a"}}}' ;;
-      *'"name":"sandbox_create"'*) reply "$id" '{"kind":"sandbox","value":{"provider_id":"account-a-sandbox","status":"running","create_time_ms":null,"metadata":null}}' ;;
+      *'"name":"sandbox_create_v2"'*) reply "$id" '{"kind":"sandbox","value":{"provider_id":"account-a-sandbox","status":"running","create_time_ms":null,"metadata":null}}' ;;
       *'"name":"sandbox_exec_bounded"'*) reply "$id" '{"kind":"exec","value":{"stdout":"'"$version"'","stderr":"","exit_code":0,"elapsed_ms":0,"timed_out":false,"truncated":false}}' ;;
       *) exit 1 ;;
     esac

@@ -39,6 +39,18 @@ Use an ID from `magic computer list` in `magic computer ssh <ID>` to open a shel
 - `--network <NAME>` overrides the Apple Container network for new sandboxes. Use `none` for isolation. Otherwise the provider chooses the default.
 - `--ttl-seconds <SECONDS>` sets the lifetime of new sandboxes from 1 to 86400 seconds. The default is 86400 seconds.
 
+## Network defaults
+
+Self-hosted servers default to unrestricted internet access. To restrict new computers by default, add this section to `magicmtn.toml` and restart the server.
+
+```toml
+[defaults.network]
+internet = "restricted"
+packages = []
+```
+
+Set `packages = ["npm"]` to include the npm registry by default. Users can override the default when [creating a computer](computer.md#new). To require restricted access, set a [workspace template policy](../templates.md#network-restrictions).
+
 ## Message limits
 
 Create `magicmtn.toml` in the directory where you run `magic server start`:

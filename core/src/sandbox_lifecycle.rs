@@ -96,7 +96,7 @@ async fn schedule_expiry(pool: &PgPool) -> Result<()> {
 /// Reconnect it after a restart, including when cancellation won the race.
 pub async fn recover_received_resources(pool: &PgPool) -> Result<()> {
     // The polling runner commits a response independently of the waiting backend.
-    sqlx::query("UPDATE provider_resource_receipts r SET state='completed',result=j.result->'ok' FROM provider_rpc_jobs j WHERE j.organization_id=r.organization_id AND j.scope=r.scope AND j.binding=r.binding AND j.state='completed' AND r.state<>'completed' AND j.result ? 'ok' AND ((r.kind='sandbox' AND j.operation->>'name' IN ('sandbox_create','computer_create')) OR (r.kind='inference' AND j.operation->>'name'='inference_deployment_create'))")
+    sqlx::query("UPDATE provider_resource_receipts r SET state='completed',result=j.result->'ok' FROM provider_rpc_jobs j WHERE j.organization_id=r.organization_id AND j.scope=r.scope AND j.binding=r.binding AND j.state='completed' AND r.state<>'completed' AND j.result ? 'ok' AND ((r.kind='sandbox' AND j.operation->>'name' IN ('sandbox_create','computer_create','sandbox_create_v2','computer_create_v2')) OR (r.kind='inference' AND j.operation->>'name'='inference_deployment_create'))")
         .execute(pool).await?;
     let inference=sqlx::query("SELECT i.id,r.result FROM inference_resources i JOIN provider_resource_receipts r ON r.organization_id=i.organization_id AND r.scope='inference:'||i.id::text AND r.kind='inference' AND r.binding=i.binding WHERE i.provider_id IS NULL AND r.state='completed'")
         .fetch_all(pool).await?;

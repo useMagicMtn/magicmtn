@@ -28,11 +28,11 @@ for line in sys.stdin:
     with open({events},'a') as output:
         output.write(operation+'\n')
     if operation=='describe':
-        result={{'kind':'description','value':{{'manifest_version':1,'provider_version':'0.1.0','capabilities':{{'computer_offerings':[{{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}}],'inference_tasks':[],'sandbox_operations':['create','status','ssh','exec_bounded','terminate'],'editable_surfaces':[],'observe':False,'evaluate':False,'deploy':False}}}}}}
-    elif operation=='computer_create':
+        result={{'kind':'description','value':{{'manifest_version':1,'provider_version':'0.1.0','capabilities':{{'computer_offerings':[{{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}}],'inference_tasks':[],'sandbox_operations':['create_v2','status','ssh','exec_bounded','terminate'],'editable_surfaces':[],'observe':False,'evaluate':False,'deploy':False}}}}}}
+    elif operation=='computer_create_v2':
         allocation=request['operation']['arguments']['allocation']
-        result={{'kind':'sandbox','value':{{'provider_id':'selected','metadata':{{'received':allocation}}}}}}
-    elif operation=='sandbox_create':
+        result={{'kind':'sandbox','value':{{'provider_id':'selected','metadata':{{'received':allocation,'network':request['operation']['arguments']['egress']}}}}}}
+    elif operation=='sandbox_create_v2':
         result={{'kind':'sandbox','value':{{'provider_id':'test-container','status':'running','create_time_ms':1,'metadata':{{}}}}}}
     elif operation=='sandbox_status':
         result={{'kind':'sandbox_status','value':'running'}}
@@ -53,7 +53,7 @@ for line in sys.stdin:
             "os":std::env::consts::OS,"arch":std::env::consts::ARCH,
             "sha256":hex::encode(ring::digest::digest(&ring::digest::SHA256,code.as_bytes()).as_ref())},
         "manifest":{"manifest_version":1,"provider_version":"0.1.0", "capabilities":{
-            "computer_offerings":[{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}],"inference_tasks":[],"sandbox_operations":["create","status","ssh","exec_bounded","terminate"],
+            "computer_offerings":[{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}],"inference_tasks":[],"sandbox_operations":["create_v2","status","ssh","exec_bounded","terminate"],
             "editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false}},
         "active":true,"executable":script,
     }))?;
@@ -129,6 +129,13 @@ async fn exercise_sandbox(mut store: Store, path: Option<&std::path::Path>) -> a
     let (status, saved) = request(&app, "POST", "/v1/sandboxes", create.clone()).await?;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["status"], "running");
+    assert_eq!(saved["metadata"]["_magicmtn_egress"], "unrestricted");
+    let mut changed = create.clone();
+    changed["network"] = json!({"internet":"restricted"});
+    assert!(!request(&app, "POST", "/v1/sandboxes", changed)
+        .await?
+        .0
+        .is_success());
     let (status, shell) = request(
         &app,
         "POST",
@@ -152,7 +159,7 @@ async fn exercise_sandbox(mut store: Store, path: Option<&std::path::Path>) -> a
     assert_eq!(
         std::fs::read_to_string(directory.path().join("events"))?
             .lines()
-            .filter(|line| *line == "sandbox_create")
+            .filter(|line| *line == "sandbox_create_v2")
             .count(),
         1
     );
@@ -411,6 +418,7 @@ async fn sqlite_recovers_received_create_and_expires_without_replaying() -> anyh
         &binding,
         &scope,
         Operation::SandboxCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: format!("image:alpine|{id}"),
             ttl_seconds: Some(1),
         },
@@ -438,7 +446,7 @@ async fn sqlite_recovers_received_create_and_expires_without_replaying() -> anyh
     assert_eq!(
         std::fs::read_to_string(directory.path().join("events"))?
             .lines()
-            .filter(|s| *s == "sandbox_create")
+            .filter(|s| *s == "sandbox_create_v2")
             .count(),
         1
     );
@@ -456,6 +464,7 @@ async fn sqlite_recovers_received_create_and_expires_without_replaying() -> anyh
         &binding,
         &lost_scope,
         Operation::SandboxCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: "image:alpine".into(),
             ttl_seconds: Some(1)
         },
@@ -467,7 +476,7 @@ async fn sqlite_recovers_received_create_and_expires_without_replaying() -> anyh
     assert_eq!(
         std::fs::read_to_string(directory.path().join("events"))?
             .lines()
-            .filter(|s| *s == "sandbox_create")
+            .filter(|s| *s == "sandbox_create_v2")
             .count(),
         1
     );
@@ -723,7 +732,7 @@ async fn canonical_default_is_frozen_before_dispatch_and_survives_restart() -> a
     assert_eq!(
         std::fs::read_to_string(directory.path().join("events"))?
             .lines()
-            .filter(|line| *line == "sandbox_create")
+            .filter(|line| *line == "sandbox_create_v2")
             .count(),
         1
     );
@@ -750,6 +759,8 @@ async fn prepared_image_evidence_survives_provider_create_and_database_reopen() 
             registry: registry.clone(),
         },
         Create {
+            runtime_origins: vec![],
+            network: Default::default(),
             filters: None,
             template: "image:alpine:3.24.1".into(),
             provider: "e2b".into(),
@@ -801,11 +812,31 @@ async fn filtered_create_uses_refreshed_offerings_and_replays_the_allocation() -
         StatusCode::UNPROCESSABLE_ENTITY
     );
     db.bootstrap(&registry).await?;
+    sqlx::query("UPDATE workspace_template SET network=?")
+        .bind(json!({"internet":"restricted","packages":["npm"]}))
+        .execute(&db.pool)
+        .await?;
+    let mut denied = body.clone();
+    denied["network"] = json!({"internet":"unrestricted"});
+    assert_eq!(
+        request(&app, "POST", "/v1/sandboxes", denied).await?.0,
+        StatusCode::BAD_REQUEST
+    );
     let (status, record) = request(&app, "POST", "/v1/sandboxes", body.clone()).await?;
     assert_eq!(status, StatusCode::OK, "{record}");
     assert_eq!(
         record["metadata"]["received"],
         json!({"offering_id":"adjustable","disk_gib":10})
+    );
+    assert_eq!(
+        record["metadata"]["network"],
+        json!({"restricted":[{"host":"registry.npmjs.org","port":443}]})
+    );
+    let mut other = body.clone();
+    other["network"] = json!({"internet":"restricted"});
+    assert_eq!(
+        request(&app, "POST", "/v1/sandboxes", other).await?.0,
+        StatusCode::BAD_REQUEST
     );
     let mut other = body.clone();
     other["filters"]["disk"] = json!(20);
@@ -820,6 +851,55 @@ async fn filtered_create_uses_refreshed_offerings_and_replays_the_allocation() -
         request(&app, "POST", "/v1/sandboxes", body).await?.0,
         StatusCode::OK
     );
+    registry.shutdown().await;
+    Ok(())
+}
+
+/// Compare alternating launches using the same local database and fake provider.
+#[tokio::test]
+#[ignore = "local timing benchmark"]
+async fn benchmark_computer_egress() -> anyhow::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let db = Database::open(&directory.path().join("db")).await?;
+    let registry = provider(directory.path())?.with_configuration(
+        magicmtn_provider_framework::host::configuration::Configuration::parse(
+            "[defaults.network]\ninternet='restricted'",
+        )?,
+    )?;
+    db.bootstrap(&registry).await?;
+    let app = router(Store::Sqlite(db), registry.clone(), TOKEN.into(), 3600);
+    let policies = ["unrestricted", "restricted"];
+    let mut samples = [Vec::new(), Vec::new()];
+    for round in 0..105 {
+        for index in [round % 2, 1 - round % 2] {
+            let id = Uuid::new_v4();
+            let mut body = json!({"template":"image:test","filters":{},"idempotency_key":id});
+            if index == 0 {
+                body["network"] = json!({"internet":"unrestricted"});
+            }
+            let start = std::time::Instant::now();
+            let (status, result) = request(&app, "POST", "/v1/sandboxes", body).await?;
+            assert_eq!(status, StatusCode::OK, "{result}");
+            if round >= 5 {
+                samples[index].push(start.elapsed());
+            }
+            assert_eq!(
+                result["metadata"]["_magicmtn_network"]["internet"],
+                policies[index]
+            );
+            registry.release(&format!("sandbox:{id}")).await;
+        }
+    }
+    for (policy, mut times) in policies.iter().zip(samples) {
+        times.sort_unstable();
+        eprintln!(
+            "{policy} n={} p50={:?} p95={:?} p99={:?}",
+            times.len(),
+            times[49],
+            times[94],
+            times[98]
+        );
+    }
     registry.shutdown().await;
     Ok(())
 }

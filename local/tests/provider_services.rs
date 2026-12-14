@@ -24,7 +24,7 @@ fn registry(directory: &std::path::Path) -> anyhow::Result<Registry> {
     let manifest = json!({"manifest_version":1,"provider_version":"0.1.0","capabilities":{
         "inference_tasks":["chat"],"inference_models":[{"id":"alpha","name":"Alpha","context_window":8192,"max_tokens":1024}],
         "inference_deployment_operations":["create","status","start","stop","delete"],
-        "sandbox_operations":["create","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false}});
+        "sandbox_operations":["create_v2","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false}});
     let code = format!(
         r#"#!/usr/bin/env python3
 import json,sys,pathlib

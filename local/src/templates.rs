@@ -29,16 +29,20 @@ pub fn router(db: Database) -> Router {
 }
 
 async fn page(State(db): State<Database>) -> Result<Html<String>, StatusCode> {
-    let (description, sqlx::types::Json(github)): (String, sqlx::types::Json<Vec<String>>) =
-        sqlx::query_as(
-            "SELECT description, github_repos FROM workspace_template WHERE singleton=1",
-        )
-        .fetch_one(&db.pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let (description, sqlx::types::Json(github), sqlx::types::Json(network)): (
+        String,
+        sqlx::types::Json<Vec<String>>,
+        sqlx::types::Json<_>,
+    ) = sqlx::query_as(
+        "SELECT description, github_repos, network FROM workspace_template WHERE singleton=1",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let template = Specification {
         name: "default".into(),
         description,
+        network,
         repos: Repositories { github },
     };
     magicmtn_web_ui::html(magicmtn_web_ui::TemplatesPage {
@@ -63,10 +67,11 @@ async fn save(State(db): State<Database>, Json(body): Json<Save>) -> Response {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     match sqlx::query(
-        "UPDATE workspace_template SET description=?, github_repos=? WHERE singleton=1",
+        "UPDATE workspace_template SET description=?, github_repos=?, network=? WHERE singleton=1",
     )
     .bind(spec.description)
     .bind(sqlx::types::Json(spec.repos.github))
+    .bind(sqlx::types::Json(spec.network))
     .execute(&db.pool)
     .await
     {

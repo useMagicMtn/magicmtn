@@ -14,6 +14,12 @@ Create a Linux computer with 1 vCPU, 1 GiB of RAM, and at least 10 GiB of disk:
 magic computer new
 ```
 
+New MagicMtn Cloud computers start with restricted internet access. Managed sessions can reach their configured services. Package registries require an explicit grant. Existing computers keep their original network settings.
+
+To allow the npm registry, run `magic computer new --restricted --packages npm`. Choose from `apt`, `npm`, `pypi`, `cargo`, and `go`, or use `standard` for all five. These grants allow HTTPS access to registry hosts. For APT, use HTTPS package sources.
+
+Use `magic computer new --unrestricted` for general internet access when the [workspace template](../templates.md) permits it. Self-hosted servers use their [configured default](server.md#network-defaults).
+
 The command prints the new sandbox ID to standard output. In Fish, use `read -x` to export it as `devbox`.
 
 ```fish

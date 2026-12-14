@@ -21,6 +21,7 @@ use std::sync::{Arc, LazyLock};
 
 mod dashboard;
 pub mod images;
+pub use magicmtn_engine::sandboxes::network::Network;
 mod pi;
 mod production;
 mod provider_credentials;
@@ -238,10 +239,9 @@ pub async fn serve(
     auth_config: Option<PathBuf>,
     ready: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
-    let limits = magicmtn_provider_framework::host::configuration::Configuration::load(
+    let config = magicmtn_provider_framework::host::configuration::Configuration::load(
         options.configuration.as_deref(),
-    )?
-    .message_limits()?;
+    )?;
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .try_init();
@@ -285,7 +285,7 @@ pub async fn serve(
     provider_lock
         .try_lock_shared()
         .context("provider store is being modified")?;
-    let registry = Registry::new(options.provider_directory)?.with_message_limits(limits);
+    let registry = Registry::new(options.provider_directory)?.with_configuration(config)?;
     let mut overrides = std::collections::BTreeMap::new();
     if let Some(network) = &options.network {
         overrides.insert(

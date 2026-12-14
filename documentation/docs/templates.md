@@ -27,3 +27,15 @@ Use the `default` template to clone the GitHub repositories you use regularly in
 After your sandbox starts, MagicMtn clones each accessible repository into the sandbox's working directory, under `/computer/<repo>` on current MagicMtn Canonical images in the background. If a repository is missing, check that your GitHub authorization is active and that both your account and the GitHub App have access to it.
 
 Use `owner/repo` for up to 10 repositories, each with a distinct repository name so they have separate directories. The description is optional and can be up to 160 characters.
+
+## Network restrictions
+
+To require restricted internet access for every new computer in the workspace, add a network section to the default template.
+
+```toml
+[network]
+internet = "restricted"
+packages = []
+```
+
+Use `packages = ["npm", "apt"]` to allow those registries by default. A creation request can narrow the list. The server rejects requests for additional registries or unrestricted access. Remove the network section to inherit the deployment default.

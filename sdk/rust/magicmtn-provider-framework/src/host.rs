@@ -447,7 +447,12 @@ fn validate_manifest(protocol: u32, manifest: &ProviderManifest) -> Result<()> {
             manifest
                 .capabilities
                 .sandbox_operations
-                .contains(&magicmtn_sdk::plugin::SandboxOperation::Create)
+                .iter()
+                .any(|op| matches!(
+                    op,
+                    magicmtn_sdk::plugin::SandboxOperation::Create
+                        | magicmtn_sdk::plugin::SandboxOperation::LegacyCreate
+                ))
                 && !offer.id.is_empty()
                 && offer.id.len() <= 128
                 && ids.insert(&offer.id)
@@ -477,6 +482,7 @@ type Clients = HashMap<(String, String, String, String), Arc<Client>>;
 pub struct Registry {
     root: PathBuf,
     message_limits: Arc<MessageLimits>,
+    network_default: Option<configuration::Network>,
     model_catalog_directory: Option<PathBuf>,
     catalog: Option<Arc<Vec<Release>>>,
     pub gate: Arc<Mutex<()>>,
@@ -484,6 +490,16 @@ pub struct Registry {
     credentials: Arc<credentials::Credentials>,
 }
 impl Registry {
+    pub fn with_configuration(mut self, config: configuration::Configuration) -> Result<Self> {
+        let limits = config.message_limits()?;
+        self.network_default = config.defaults.network;
+        Ok(self.with_message_limits(limits))
+    }
+
+    pub fn network_default(&self) -> Option<&configuration::Network> {
+        self.network_default.as_ref()
+    }
+
     /// Install the startup snapshot before using this registry.
     pub fn with_message_limits(mut self, limits: MessageLimits) -> Self {
         self.message_limits = Arc::new(limits);
@@ -522,6 +538,7 @@ impl Registry {
         Ok(Self {
             root,
             message_limits: Arc::new(MessageLimits::default()),
+            network_default: None,
             model_catalog_directory: None,
             catalog: None,
             gate: Arc::new(Mutex::new(())),
@@ -602,6 +619,7 @@ impl Registry {
         Ok(Self {
             root: PathBuf::new(),
             message_limits: Arc::new(MessageLimits::default()),
+            network_default: None,
             model_catalog_directory: None,
             catalog: Some(Arc::new(releases)),
             gate: Arc::new(Mutex::new(())),
@@ -1488,6 +1506,7 @@ mod computer_catalog_tests {
             max_disk_gib: 20,
         };
         let create = |id: &str, disk_gib, ttl_seconds| Operation::ComputerCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: "image:test".into(),
             ttl_seconds,
             allocation: ComputerAllocation {
@@ -1500,7 +1519,7 @@ mod computer_catalog_tests {
         validate_manifest(PROTOCOL_VERSION, &manifest).unwrap();
         for size in [8, 12, 20] {
             let op = create("standard", size, 5);
-            assert_eq!(op.kind(), "computer_create");
+            assert_eq!(op.kind(), "computer_create_v2");
             assert!(manifest.capabilities.supports(&op));
         }
         for op in [
@@ -1514,6 +1533,9 @@ mod computer_catalog_tests {
         manifest.capabilities.computer_offerings.push(offer);
         assert!(validate_manifest(PROTOCOL_VERSION, &manifest).is_err());
         manifest.capabilities.computer_offerings.pop();
+        manifest.capabilities.sandbox_operations = vec![SandboxOperation::LegacyCreate];
+        validate_manifest(PROTOCOL_VERSION, &manifest).unwrap();
+        assert!(!manifest.capabilities.supports(&create("standard", 10, 5)));
         manifest.capabilities.sandbox_operations.clear();
         assert!(validate_manifest(PROTOCOL_VERSION, &manifest).is_err());
     }

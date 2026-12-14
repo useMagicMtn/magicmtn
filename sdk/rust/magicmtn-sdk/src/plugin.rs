@@ -37,6 +37,9 @@ pub const MANIFEST_VERSION: u32 = 1;
 #[serde(rename_all = "snake_case")]
 pub enum SandboxOperation {
     PrepareImage,
+    #[serde(rename = "create")]
+    LegacyCreate,
+    #[serde(rename = "create_v2")]
     Create,
     Status,
     Ssh,
@@ -160,7 +163,8 @@ impl Capabilities {
                 ttl_seconds,
                 ..
             } => {
-                *ttl_seconds > 0
+                self.sandbox_operations.contains(&SandboxOperation::Create)
+                    && *ttl_seconds > 0
                     && self
                         .computer_offerings
                         .iter()
@@ -372,12 +376,16 @@ pub enum Operation {
     Search {
         request: SearchRequest,
     },
+    #[serde(rename = "computer_create_v2")]
     ComputerCreate {
+        egress: crate::computer::EgressPolicy,
         template: String,
         ttl_seconds: u32,
         allocation: crate::computer::ComputerAllocation,
     },
+    #[serde(rename = "sandbox_create_v2")]
     SandboxCreate {
+        egress: crate::computer::EgressPolicy,
         template: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ttl_seconds: Option<u32>,
@@ -438,8 +446,8 @@ impl Operation {
             Self::ProviderConfigure { .. } => "provider_configure",
             Self::Describe => "describe",
             Self::Shutdown => "shutdown",
-            Self::ComputerCreate { .. } => "computer_create",
-            Self::SandboxCreate { .. } => "sandbox_create",
+            Self::ComputerCreate { .. } => "computer_create_v2",
+            Self::SandboxCreate { .. } => "sandbox_create_v2",
             Self::SandboxStatus { .. } => "sandbox_status",
             Self::SandboxSsh { .. } => "sandbox_ssh",
             Self::SandboxTerminate { .. } => "sandbox_terminate",
@@ -474,28 +482,18 @@ mod ttl_tests {
     }
 
     #[test]
-    fn sandbox_create_keeps_old_frames_and_carries_ttl() {
-        let old = json!({"name":"sandbox_create","arguments":{"template":"image:example|session"}});
-        let decoded: Operation = serde_json::from_value(old.clone()).unwrap();
-        assert!(matches!(
-            decoded,
-            Operation::SandboxCreate {
-                ttl_seconds: None,
-                ..
-            }
-        ));
-        assert_eq!(serde_json::to_value(decoded).unwrap(), old);
-
-        let with_ttl = json!({"name":"sandbox_create","arguments":{"template":"image:example|session","ttl_seconds":1800}});
-        let decoded: Operation = serde_json::from_value(with_ttl.clone()).unwrap();
-        assert!(matches!(
-            decoded,
-            Operation::SandboxCreate {
-                ttl_seconds: Some(1800),
-                ..
-            }
-        ));
-        assert_eq!(serde_json::to_value(decoded).unwrap(), with_ttl);
+    fn creation_requires_an_explicit_policy_and_new_provider() {
+        for name in ["sandbox_create", "sandbox_create_v2"] {
+            assert!(serde_json::from_value::<Operation>(
+                json!({"name":name,"arguments":{"template":"t"}})
+            )
+            .is_err());
+        }
+        let frame = json!({"name":"sandbox_create_v2","arguments":{"template":"t","egress":{"restricted":[]},"ttl_seconds":1800}});
+        let operation: Operation = serde_json::from_value(frame.clone()).unwrap();
+        let legacy = serde_json::from_value(json!("create")).unwrap();
+        assert!(!super::Capabilities::sandbox(vec![legacy]).supports(&operation));
+        assert_eq!(serde_json::to_value(operation).unwrap(), frame);
     }
 }
 

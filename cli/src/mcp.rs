@@ -44,6 +44,11 @@ fn tools(local: bool) -> Value {
         tool("sandbox_write_file", "Write UTF-8 text inside the sandbox (maximum 16 KiB), replacing the file. Parent directories must exist. Does not read any local file.", json!({"id":id,"path":path,"content":{"type":"string"}}), &["id","path","content"], false, true),
         tool("sandbox_terminate", "Delete a sandbox and its files. Only use when the user authorizes deletion.", json!({"id":id}), &["id"], false, true)
     ]);
+    definitions[1]["inputSchema"]["properties"]["network"] = json!({
+        "type":"object","additionalProperties":false,"required":["internet"],
+        "properties":{"internet":{"type":"string","enum":["restricted","unrestricted"]},
+                      "packages":{"type":"array","items":{"type":"string","enum":["standard","apt","npm","pypi","cargo","go"]}}}
+    });
     if local {
         let create = &mut definitions[1];
         create["description"] = json!("Create a sandbox on the local MagicMtn server. Keep its ID and inspect that ID after uncertain results before retrying. Pi and its model credentials stay on your computer.");
@@ -97,6 +102,10 @@ fn validate_args(local: bool, name: &str, args: &Value) -> Result<()> {
             Some("integer") => {
                 ensure!(value.as_u64().is_some(), "{key} must be a positive integer")
             }
+            Some("object") if key == "network" => ensure!(
+                serde_json::from_value::<magicmtn_local::Network>(value.clone()).is_ok(),
+                "invalid network policy"
+            ),
             _ => bail!("unsupported argument type"),
         }
     }
@@ -135,7 +144,7 @@ async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
                 }
                 None => uuid::Uuid::new_v4(),
             };
-            let (route, body) = if api.is_local() {
+            let (route, mut body) = if api.is_local() {
                 (
                     "v1/sandboxes",
                     crate::images::creation_body(
@@ -150,6 +159,9 @@ async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
                     crate::pi::managed_creation_body(api, None, None, key).await?,
                 )
             };
+            if let Some(network) = args.get("network") {
+                body["network"] = network.clone();
+            }
             let record = api.request(Method::POST, route, Some(body)).await
                 .with_context(|| format!("Creation intent {key}; inspect sandbox_show with this ID before retrying. Reuse idempotency_key {key} for the same intent"))?;
             Ok(summary(&record))
@@ -425,9 +437,13 @@ mod tests {
         api.token = Some("test-account-token".into());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let key = uuid::Uuid::new_v4();
-        let created = call(&api, "sandbox_create", &json!({"idempotency_key":key}))
-            .await
-            .unwrap();
+        let created = call(
+            &api,
+            "sandbox_create",
+            &json!({"idempotency_key":key,"network":{"internet":"restricted","packages":["npm"]}}),
+        )
+        .await
+        .unwrap();
         assert_eq!(created["id"], key.to_string());
         assert!(created.get("metadata").is_none());
         let result = response(&api,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sandbox_exec","arguments":{"id":"abc","command":"exit 7"}}})).await.unwrap();
@@ -438,6 +454,10 @@ mod tests {
             .contains("remote stdout"));
         let log = requests.lock().unwrap();
         assert_eq!(log[0]["idempotency_key"], key.to_string());
+        assert_eq!(
+            log[0]["network"],
+            json!({"internet":"restricted","packages":["npm"]})
+        );
         assert_eq!(log[0]["model_id"], "33333333-3333-4333-8333-333333333333");
         assert_eq!(log[1]["command"], "python3");
         assert!(log[1]["timeout_ms"].as_u64().unwrap() <= 30_000);

@@ -57,6 +57,7 @@ pub trait SandboxBackend {
         _template: &'a str,
         _ttl_seconds: u32,
         _allocation: &'a computer::ComputerAllocation,
+        _egress: &'a computer::EgressPolicy,
     ) -> BoxFuture<'a, ProviderSandbox> {
         Box::pin(async { anyhow::bail!("computer offering is unsupported") })
     }
@@ -67,15 +68,20 @@ pub trait SandboxBackend {
     ) -> BoxFuture<'a, image_registry::PreparedImage> {
         Box::pin(async { anyhow::bail!("this provider does not support image preparation") })
     }
-    fn create<'a>(&'a self, template: &'a str) -> BoxFuture<'a, ProviderSandbox>;
+    fn create<'a>(
+        &'a self,
+        template: &'a str,
+        egress: &'a computer::EgressPolicy,
+    ) -> BoxFuture<'a, ProviderSandbox>;
     /// Maximum sandbox lifetime in seconds. Providers without a native lifetime
     /// control may use the service's durable expiry and termination worker.
     fn create_with_ttl<'a>(
         &'a self,
         template: &'a str,
         _ttl_seconds: u32,
+        egress: &'a computer::EgressPolicy,
     ) -> BoxFuture<'a, ProviderSandbox> {
-        self.create(template)
+        self.create(template, egress)
     }
     fn status<'a>(&'a self, _sandbox: &'a ProviderSandbox) -> BoxFuture<'a, SandboxState> {
         Box::pin(async {
@@ -92,7 +98,11 @@ pub trait SandboxBackend {
     /// The layout has one root descriptor (possibly a multi-platform index).
     /// The backend selects a compatible platform or fails explicitly. Registry
     /// credentials are not needed here. Existing template creation is separate.
-    fn create_from_image<'a>(&'a self, _image: &'a Path) -> BoxFuture<'a, ProviderSandbox> {
+    fn create_from_image<'a>(
+        &'a self,
+        _image: &'a Path,
+        _egress: &'a computer::EgressPolicy,
+    ) -> BoxFuture<'a, ProviderSandbox> {
         Box::pin(async { anyhow::bail!("creating a sandbox from an OCI layout is unsupported") })
     }
     fn ssh<'a>(&'a self, sandbox: &'a ProviderSandbox) -> BoxFuture<'a, ()>;

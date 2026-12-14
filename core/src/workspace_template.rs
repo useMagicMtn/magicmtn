@@ -8,6 +8,8 @@ use std::collections::HashSet;
 #[serde(deny_unknown_fields)]
 pub struct Specification {
     pub name: String,
+    #[serde(default, skip_serializing_if = "no_network_limit")]
+    pub network: crate::sandboxes::network::Network,
     #[serde(default)]
     pub description: String,
     #[serde(default)]
@@ -19,6 +21,11 @@ pub struct Specification {
 pub struct Repositories {
     #[serde(default)]
     pub github: Vec<String>,
+}
+
+// An unrestricted template leaves the deployment default in effect.
+fn no_network_limit(network: &crate::sandboxes::network::Network) -> bool {
+    matches!(network, crate::sandboxes::network::Network::Unrestricted {})
 }
 
 impl Specification {
@@ -94,9 +101,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn template_network_round_trips() {
+        let template = Specification::parse(
+            "name='default'\n[network]\ninternet='restricted'\npackages=['npm','apt']",
+        )
+        .unwrap();
+        assert_eq!(
+            Specification::parse(&template.source().unwrap())
+                .unwrap()
+                .network,
+            template.network
+        );
+    }
+
+    #[test]
     fn template_round_trips_as_toml() {
         let input = "name = 'default'\ndescription = 'Backend'\n[repos]\ngithub = ['acme/api', 'acme/shared']\n";
         let template = Specification::parse(input).unwrap();
+        assert!(!template.source().unwrap().contains("[network]"));
         let saved = Specification::parse(&template.source().unwrap()).unwrap();
         assert_eq!(saved.repos.github, ["acme/api", "acme/shared"]);
         assert_eq!(saved.description, "Backend");
@@ -112,6 +134,7 @@ mod tests {
         for count in [10, 11] {
             let source = Specification {
                 name: "default".into(),
+                network: Default::default(),
                 description: String::new(),
                 repos: Repositories {
                     github: (0..count).map(|n| format!("acme/repo{n}")).collect(),
@@ -152,6 +175,7 @@ mod tests {
         for description in ["x".repeat(161), "line\nbreak".into()] {
             let source = Specification {
                 name: "default".into(),
+                network: Default::default(),
                 description,
                 repos: Repositories::default(),
             }
@@ -161,6 +185,7 @@ mod tests {
         }
         let source = Specification {
             name: "default".into(),
+            network: Default::default(),
             description: "é".repeat(160),
             repos: Repositories::default(),
         }

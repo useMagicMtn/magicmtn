@@ -14,7 +14,11 @@ fn unsupported<'a, T: Send + 'a>() -> BoxFuture<'a, T> {
     Box::pin(async { anyhow::bail!("fixture backend error") })
 }
 impl SandboxBackend for Backend {
-    fn create<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ProviderSandbox> {
+    fn create<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a computer::EgressPolicy,
+    ) -> BoxFuture<'a, ProviderSandbox> {
         unsupported()
     }
     fn ssh<'a>(&'a self, _: &'a ProviderSandbox) -> BoxFuture<'a, ()> {
@@ -100,7 +104,7 @@ fn raw_frames(mode: &str, requests: Vec<Json>) -> Result<Vec<Response>> {
         .collect()
 }
 fn capabilities() -> Capabilities {
-    serde_json::from_value(json!({"inference_tasks":["chat"],"inference_model_discovery":true,"inference_deployment_operations":["create","start","status","stop","delete"],"sandbox_operations":["prepare_image","create","status","exec","exec_bounded","ssh","scp","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false})).unwrap()
+    serde_json::from_value(json!({"inference_tasks":["chat"],"inference_model_discovery":true,"inference_deployment_operations":["create","start","status","stop","delete"],"sandbox_operations":["prepare_image","create_v2","status","exec","exec_bounded","ssh","scp","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false})).unwrap()
 }
 fn frames(mode: &str, operations: Vec<Json>) -> Result<Vec<Response>> {
     let mut child = Command::new(std::env::current_exe()?)
@@ -197,7 +201,7 @@ fn main() -> Result<()> {
             json!({"name":"sandbox_prepare_image","arguments":{"images":{}}}),
         ];
         for ttl in [None, Some(0), Some(10)] {
-            operations.push(json!({"name":"sandbox_create","arguments":{"template":"image:fixture","ttl_seconds":ttl}}));
+            operations.push(json!({"name":"sandbox_create_v2","arguments":{"egress":"unrestricted","template":"image:fixture","ttl_seconds":ttl}}));
         }
         for name in ["sandbox_status", "sandbox_ssh", "sandbox_terminate"] {
             operations.push(json!({"name":name,"arguments":{"sandbox":sandbox}}));

@@ -211,7 +211,7 @@ for line in sys.stdin:
 "#,
     )?;
     std::fs::set_permissions(&pi, std::fs::Permissions::from_mode(0o700))?;
-    let mut caps = json!({"inference_tasks":["chat"],"inference_models":[{"id":"model-alpha","name":"Alpha","context_window":32768,"max_tokens":4096},{"id":"model-beta","name":"Beta","context_window":65536,"max_tokens":8192}],"inference_deployment_operations":["create","status","delete"],"sandbox_operations":["prepare_image","create","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false});
+    let mut caps = json!({"inference_tasks":["chat"],"inference_models":[{"id":"model-alpha","name":"Alpha","context_window":32768,"max_tokens":4096},{"id":"model-beta","name":"Beta","context_window":65536,"max_tokens":8192}],"inference_deployment_operations":["create","status","delete"],"sandbox_operations":["prepare_image","create_v2","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false});
     caps["inference_model_discovery"] = json!(discovery);
     let catalog_source = dir.path().join("catalog-source.json");
     let entries: Vec<_> = caps["inference_models"]
@@ -242,7 +242,7 @@ for line in sys.stdin:
         assert op['request']['model']['parameters']=={{'max_tokens':32}}
         assert set(op['request']['input'])=={{'messages'}}
         result={{'kind':'inference','value':{{'model':'model-beta','output':{{'message':{{'role':'assistant','content':'ANSWER_FROM_SELECTED_ENDPOINT'}},'usage':{{'prompt_tokens':2,'completion_tokens':3,'total_tokens':5}},'finish_reason':'stop'}}}}}}
-    elif name=='sandbox_create': result={{'kind':'sandbox','value':{{'provider_id':'test-guest','status':'running','create_time_ms':1,'metadata':{{}}}}}}
+    elif name=='sandbox_create_v2': result={{'kind':'sandbox','value':{{'provider_id':'test-guest','status':'running','create_time_ms':1,'metadata':{{}}}}}}
     elif name=='sandbox_status': result={{'kind':'sandbox_status','value':'running'}}
     elif name=='sandbox_exec_bounded' and pathlib.Path({transport_failure}).exists():
         result={{'kind':'exec','value':{{'stdout':'','stderr':'private provider diagnostic','exit_code':1,'elapsed_ms':1,'timed_out':False,'truncated':False}}}}
@@ -382,7 +382,7 @@ async fn transport_failure_is_visible_and_recovers_without_recreating_the_agent(
     assert_eq!(
         events
             .iter()
-            .filter(|event| event["name"] == "sandbox_create")
+            .filter(|event| event["name"] == "sandbox_create_v2")
             .count(),
         1
     );
@@ -525,7 +525,7 @@ async fn selected_model_endpoint_and_pi_survive_detach_and_host_restart() -> Res
     assert_eq!(
         events
             .iter()
-            .filter(|v| v["name"] == "sandbox_create")
+            .filter(|v| v["name"] == "sandbox_create_v2")
             .count(),
         1
     );

@@ -781,6 +781,8 @@ async fn list(State(s): State<Service>) -> Reply {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct New {
+    #[serde(default)]
+    network: Option<sandboxes::network::Network>,
     model_id: Option<Uuid>,
     provider: String,
     idempotency_key: Uuid,
@@ -801,7 +803,7 @@ async fn create(State(s): State<Service>, Json(body): Json<New>) -> Reply {
         let (deployment,_) = resource.context("select and provision the model first")?;
         if let Some(deployment) = deployment { ensure!(deployment["state"] == "ready","model is not ready"); }
         sqlx::query("INSERT INTO local_pi_sessions(id,model_id,provider) VALUES(?,?,?) ON CONFLICT DO NOTHING").bind(body.idempotency_key.to_string()).bind(model.to_string()).bind(&body.provider).execute(&s.db.pool).await?;
-        sandboxes::create_record(s.sandboxes(),Create { filters:None, template:String::new(),provider:body.provider,connection_id:Some(binding.connection_id),idempotency_key:Some(body.idempotency_key),notes:Some("Pi".into()) },Some(json!({"kind":"local-pi","session_id":body.idempotency_key,"model_id":model})),&LocalPolicy { ttl_seconds:s.ttl }).await.map_err(|(_,e)| anyhow::anyhow!(e))?;
+        sandboxes::create_record(s.sandboxes(),Create { network:body.network, runtime_origins:vec![], filters:None, template:String::new(),provider:body.provider,connection_id:Some(binding.connection_id),idempotency_key:Some(body.idempotency_key),notes:Some("Pi".into()) },Some(json!({"kind":"local-pi","session_id":body.idempotency_key,"model_id":model})),&LocalPolicy { ttl_seconds:s.ttl }).await.map_err(|(_,e)| anyhow::anyhow!(e))?;
         s.session(body.idempotency_key).await.map(Json)
     }.await.map_err(failure)
 }

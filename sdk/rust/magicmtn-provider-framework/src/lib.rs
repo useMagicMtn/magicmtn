@@ -308,20 +308,22 @@ pub async fn run_sandbox(
                     .await
                     .map(Value::PreparedImage),
                 Operation::ComputerCreate {
+                    egress,
                     template,
                     ttl_seconds,
                     allocation,
                 } => backend
-                    .create_computer(&template, ttl_seconds, &allocation)
+                    .create_computer(&template, ttl_seconds, &allocation, &egress)
                     .await
                     .map(Value::Sandbox),
                 Operation::SandboxCreate {
+                    egress,
                     template,
                     ttl_seconds,
                 } => match ttl_seconds {
                     Some(0) => Err(anyhow!("sandbox TTL must be positive")),
-                    Some(seconds) => backend.create_with_ttl(&template, seconds).await,
-                    None => backend.create(&template).await,
+                    Some(seconds) => backend.create_with_ttl(&template, seconds, &egress).await,
+                    None => backend.create(&template, &egress).await,
                 }
                 .map(Value::Sandbox),
                 Operation::SandboxStatus { sandbox } => {
@@ -403,20 +405,22 @@ pub async fn run_sandbox_with_inference(
                     .await
                     .map(Value::PreparedImage),
                 Operation::ComputerCreate {
+                    egress,
                     template,
                     ttl_seconds,
                     allocation,
                 } => backend
-                    .create_computer(&template, ttl_seconds, &allocation)
+                    .create_computer(&template, ttl_seconds, &allocation, &egress)
                     .await
                     .map(Value::Sandbox),
                 Operation::SandboxCreate {
+                    egress,
                     template,
                     ttl_seconds,
                 } => match ttl_seconds {
                     Some(0) => Err(anyhow!("sandbox TTL must be positive")),
-                    Some(seconds) => backend.create_with_ttl(&template, seconds).await,
-                    None => backend.create(&template).await,
+                    Some(seconds) => backend.create_with_ttl(&template, seconds, &egress).await,
+                    None => backend.create(&template, &egress).await,
                 }
                 .map(Value::Sandbox),
                 Operation::SandboxStatus { sandbox } => {

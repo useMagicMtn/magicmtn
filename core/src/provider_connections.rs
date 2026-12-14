@@ -1468,6 +1468,7 @@ mod tests {
         };
         let id = Uuid::new_v4();
         let create = || Operation::SandboxCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: format!("image:{}|{id}", image.reference),
             ttl_seconds: Some(120),
         };
@@ -1509,6 +1510,7 @@ mod tests {
             resource: "verified".into(),
         };
         let operation = Operation::SandboxCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: "image:repo@sha256:old|workspace".into(),
             ttl_seconds: None,
         };
