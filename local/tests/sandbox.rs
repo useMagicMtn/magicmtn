@@ -28,11 +28,11 @@ for line in sys.stdin:
     with open({events},'a') as output:
         output.write(operation+'\n')
     if operation=='describe':
-        result={{'kind':'description','value':{{'manifest_version':1,'provider_version':'0.1.0','capabilities':{{'computer_offerings':[{{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}}],'inference_tasks':[],'sandbox_operations':['create_v2','status','ssh','exec_bounded','terminate'],'editable_surfaces':[],'observe':False,'evaluate':False,'deploy':False}}}}}}
-    elif operation=='computer_create_v2':
+        result={{'kind':'description','value':{{'manifest_version':1,'provider_version':'0.1.0','capabilities':{{'computer_offerings':[{{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}}],'inference_tasks':[],'egress':True,'sandbox_operations':['create','status','ssh','exec_bounded','terminate'],'editable_surfaces':[],'observe':False,'evaluate':False,'deploy':False}}}}}}
+    elif operation=='computer_create':
         allocation=request['operation']['arguments']['allocation']
         result={{'kind':'sandbox','value':{{'provider_id':'selected','metadata':{{'received':allocation,'network':request['operation']['arguments']['egress']}}}}}}
-    elif operation=='sandbox_create_v2':
+    elif operation=='sandbox_create':
         result={{'kind':'sandbox','value':{{'provider_id':'test-container','status':'running','create_time_ms':1,'metadata':{{}}}}}}
     elif operation=='sandbox_status':
         result={{'kind':'sandbox_status','value':'running'}}
@@ -53,7 +53,7 @@ for line in sys.stdin:
             "os":std::env::consts::OS,"arch":std::env::consts::ARCH,
             "sha256":hex::encode(ring::digest::digest(&ring::digest::SHA256,code.as_bytes()).as_ref())},
         "manifest":{"manifest_version":1,"provider_version":"0.1.0", "capabilities":{
-            "computer_offerings":[{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}],"inference_tasks":[],"sandbox_operations":["create_v2","status","ssh","exec_bounded","terminate"],
+            "computer_offerings":[{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}],"inference_tasks":[],"egress":true,"sandbox_operations":["create","status","ssh","exec_bounded","terminate"],
             "editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false}},
         "active":true,"executable":script,
     }))?;
@@ -159,7 +159,7 @@ async fn exercise_sandbox(mut store: Store, path: Option<&std::path::Path>) -> a
     assert_eq!(
         std::fs::read_to_string(directory.path().join("events"))?
             .lines()
-            .filter(|line| *line == "sandbox_create_v2")
+            .filter(|line| *line == "sandbox_create")
             .count(),
         1
     );
@@ -446,7 +446,7 @@ async fn sqlite_recovers_received_create_and_expires_without_replaying() -> anyh
     assert_eq!(
         std::fs::read_to_string(directory.path().join("events"))?
             .lines()
-            .filter(|s| *s == "sandbox_create_v2")
+            .filter(|s| *s == "sandbox_create")
             .count(),
         1
     );
@@ -476,7 +476,7 @@ async fn sqlite_recovers_received_create_and_expires_without_replaying() -> anyh
     assert_eq!(
         std::fs::read_to_string(directory.path().join("events"))?
             .lines()
-            .filter(|s| *s == "sandbox_create_v2")
+            .filter(|s| *s == "sandbox_create")
             .count(),
         1
     );
@@ -732,7 +732,7 @@ async fn canonical_default_is_frozen_before_dispatch_and_survives_restart() -> a
     assert_eq!(
         std::fs::read_to_string(directory.path().join("events"))?
             .lines()
-            .filter(|line| *line == "sandbox_create_v2")
+            .filter(|line| *line == "sandbox_create")
             .count(),
         1
     );

@@ -447,12 +447,7 @@ fn validate_manifest(protocol: u32, manifest: &ProviderManifest) -> Result<()> {
             manifest
                 .capabilities
                 .sandbox_operations
-                .iter()
-                .any(|op| matches!(
-                    op,
-                    magicmtn_sdk::plugin::SandboxOperation::Create
-                        | magicmtn_sdk::plugin::SandboxOperation::LegacyCreate
-                ))
+                .contains(&magicmtn_sdk::plugin::SandboxOperation::Create)
                 && !offer.id.is_empty()
                 && offer.id.len() <= 128
                 && ids.insert(&offer.id)
@@ -1503,7 +1498,7 @@ mod computer_catalog_tests {
             manifest_version: MANIFEST_VERSION,
             provider_version: "1.0.0".into(),
             credential: None,
-            capabilities: Capabilities::sandbox(vec![SandboxOperation::Create]),
+            capabilities: Capabilities::sandbox(vec![SandboxOperation::Create]).with_egress(),
         };
         let offer = ComputerOffering {
             id: "standard".into(),
@@ -1527,7 +1522,7 @@ mod computer_catalog_tests {
         validate_manifest(PROTOCOL_VERSION, &manifest).unwrap();
         for size in [8, 12, 20] {
             let op = create("standard", size, 5);
-            assert_eq!(op.kind(), "computer_create_v2");
+            assert_eq!(op.kind(), "computer_create");
             assert!(manifest.capabilities.supports(&op));
         }
         for op in [
@@ -1541,7 +1536,7 @@ mod computer_catalog_tests {
         manifest.capabilities.computer_offerings.push(offer);
         assert!(validate_manifest(PROTOCOL_VERSION, &manifest).is_err());
         manifest.capabilities.computer_offerings.pop();
-        manifest.capabilities.sandbox_operations = vec![SandboxOperation::LegacyCreate];
+        manifest.capabilities.egress = false;
         validate_manifest(PROTOCOL_VERSION, &manifest).unwrap();
         assert!(!manifest.capabilities.supports(&create("standard", 10, 5)));
         manifest.capabilities.sandbox_operations.clear();

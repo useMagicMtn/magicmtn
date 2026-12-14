@@ -378,7 +378,8 @@ fn standalone_provider_workflow_uses_the_selected_deployment_without_local_flags
         SandboxOperation::Status,
         SandboxOperation::ExecBounded,
         SandboxOperation::Terminate,
-    ]);
+    ])
+    .with_egress();
     capabilities.computer_offerings = vec![magicmtn_sdk::computer::ComputerOffering {
         id: "basic".into(),
         os: Default::default(),

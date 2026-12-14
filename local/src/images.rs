@@ -552,7 +552,8 @@ mod tests {
                 SandboxOperation::Create,
                 SandboxOperation::ExecBounded,
                 SandboxOperation::Terminate,
-            ]),
+            ])
+            .with_egress(),
         };
         let image = magicmtn_sdk::image_registry::canonical("linux/amd64").unwrap();
         let prepared = json!({"kind":"prepared_image","value":{"image":image,"platform":"linux/amd64","artifact":"fixture-image","configuration":{}}});

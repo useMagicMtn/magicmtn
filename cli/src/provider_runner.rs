@@ -91,7 +91,7 @@ pub(crate) async fn run(args: Args) -> Result<!> {
             &base,
             &token,
             "/v1/provider-runner/claim",
-            json!({}),
+            json!({"egress":true}),
         )
         .await
         {
@@ -215,7 +215,8 @@ mod tests {
             pin: json!({"name":"fixture","version":"1.0.0","sha256":digest}),
         };
         let app=Router::new().route("/v1/provider-runner/heartbeat",post(||async{Json(json!({"ok":true}))}))
-            .route("/v1/provider-runner/claim",post(|State(s):State<Fixture>,headers:HeaderMap|async move {
+            .route("/v1/provider-runner/claim",post(|State(s):State<Fixture>,headers:HeaderMap,Json(claim):Json<Value>|async move {
+                assert_eq!(claim["egress"],true);
                 assert_eq!(headers["authorization"],"Bearer fixture-runner");
                 let index=s.claims.fetch_add(1,Ordering::SeqCst);
                 let mut job=json!({"id":"job","lease_token":"lease","binding":{"pin":s.pin,"configuration":{},"connection_id":"fixture"},"operation":{"name":"describe"}});
