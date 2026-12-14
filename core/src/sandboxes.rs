@@ -527,7 +527,9 @@ pub async fn create_record_with_election(
         }
         return Ok(saved);
     }
+    let catalog = s.registry.package_registries();
     let effective = network::effective(
+        catalog,
         body.network.clone(),
         default_network,
         s.registry
@@ -539,7 +541,7 @@ pub async fn create_record_with_election(
     if matches!(effective, network::Network::Restricted { .. }) {
         body.runtime_origins.extend(policy.integrations_origin());
     }
-    let egress = network::resolve(&effective, &body.runtime_origins).map_err(invalid)?;
+    let egress = network::resolve(catalog, &effective, &body.runtime_origins).map_err(invalid)?;
     let scope = format!("sandbox:{id}");
     let admission =
         crate::provider_connections::admit_credential(&s.registry, &binding).map_err(|_| {

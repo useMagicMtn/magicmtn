@@ -47,7 +47,7 @@ fn tools(local: bool) -> Value {
     definitions[1]["inputSchema"]["properties"]["network"] = json!({
         "type":"object","additionalProperties":false,"required":["internet"],
         "properties":{"internet":{"type":"string","enum":["restricted","unrestricted"]},
-                      "packages":{"type":"array","items":{"type":"string","enum":["standard","apt","npm","pypi","cargo","go"]}}}
+                      "packages":{"type":"array","items":{"type":"string"}}}
     });
     if local {
         let create = &mut definitions[1];
@@ -440,7 +440,7 @@ mod tests {
         let created = call(
             &api,
             "sandbox_create",
-            &json!({"idempotency_key":key,"network":{"internet":"restricted","packages":["npm"]}}),
+            &json!({"idempotency_key":key,"network":{"internet":"restricted","packages":["internal"]}}),
         )
         .await
         .unwrap();
@@ -456,7 +456,7 @@ mod tests {
         assert_eq!(log[0]["idempotency_key"], key.to_string());
         assert_eq!(
             log[0]["network"],
-            json!({"internet":"restricted","packages":["npm"]})
+            json!({"internet":"restricted","packages":["internal"]})
         );
         assert_eq!(log[0]["model_id"], "33333333-3333-4333-8333-333333333333");
         assert_eq!(log[1]["command"], "python3");

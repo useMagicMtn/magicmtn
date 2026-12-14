@@ -483,6 +483,7 @@ pub struct Registry {
     root: PathBuf,
     message_limits: Arc<MessageLimits>,
     network_default: Option<configuration::Network>,
+    package_registries: configuration::PackageRegistries,
     model_catalog_directory: Option<PathBuf>,
     catalog: Option<Arc<Vec<Release>>>,
     pub gate: Arc<Mutex<()>>,
@@ -493,7 +494,12 @@ impl Registry {
     pub fn with_configuration(mut self, config: configuration::Configuration) -> Result<Self> {
         let limits = config.message_limits()?;
         self.network_default = config.defaults.network;
+        self.package_registries = config.registries;
         Ok(self.with_message_limits(limits))
+    }
+
+    pub fn package_registries(&self) -> &configuration::PackageRegistries {
+        &self.package_registries
     }
 
     pub fn network_default(&self) -> Option<&configuration::Network> {
@@ -539,6 +545,7 @@ impl Registry {
             root,
             message_limits: Arc::new(MessageLimits::default()),
             network_default: None,
+            package_registries: Default::default(),
             model_catalog_directory: None,
             catalog: None,
             gate: Arc::new(Mutex::new(())),
@@ -620,6 +627,7 @@ impl Registry {
             root: PathBuf::new(),
             message_limits: Arc::new(MessageLimits::default()),
             network_default: None,
+            package_registries: Default::default(),
             model_catalog_directory: None,
             catalog: Some(Arc::new(releases)),
             gate: Arc::new(Mutex::new(())),

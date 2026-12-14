@@ -8,6 +8,7 @@ exports_files(["Cargo.toml"])
 rust_library(
     name = "provider_framework",
     srcs = glob(["src/**/*.rs"]),
+    compile_data = ["src/host/registries.toml"],
     crate_features = ["host"],
     crate_name = "magicmtn_provider_framework",
     edition = "2021",

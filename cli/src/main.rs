@@ -307,7 +307,7 @@ enum ComputerCommands {
         #[arg(long, conflicts_with = "restricted")]
         unrestricted: bool,
         /// Allow HTTPS registry access on a restricted computer (comma-separated)
-        #[arg(long, requires="restricted", value_delimiter=',', value_parser=["standard","apt","npm","pypi","cargo","go"])]
+        #[arg(long, requires = "restricted", value_delimiter = ',')]
         packages: Vec<String>,
         /// Guest operating system
         #[arg(long, value_parser = ["linux","windows","macos"], default_value="linux")]
@@ -1257,11 +1257,12 @@ fn computer_network_flags_require_explicit_restriction() {
         Cli::try_parse_from(base.into_iter().chain(["--unrestricted", "--restricted"])).is_err()
     );
     assert!(Cli::try_parse_from(base.into_iter().chain(["--packages", "npm"])).is_err());
-    assert!(Cli::try_parse_from(
-        base.into_iter()
-            .chain(["--restricted", "--packages", "unknown"])
-    )
-    .is_err());
+    assert!(Cli::try_parse_from(base.into_iter().chain([
+        "--restricted",
+        "--packages",
+        "internal,maven"
+    ]))
+    .is_ok());
 }
 
 #[test]

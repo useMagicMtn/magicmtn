@@ -58,11 +58,20 @@ struct Save {
     toml: String,
 }
 
-async fn save(State(db): State<Database>, Json(body): Json<Save>) -> Response {
+async fn save(
+    State(db): State<Database>,
+    axum::Extension(catalog): axum::Extension<
+        magicmtn_engine::sandboxes::network::PackageRegistries,
+    >,
+    Json(body): Json<Save>,
+) -> Response {
     let spec = match Specification::parse(&body.toml) {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     };
+    if let Err(error) = catalog.destinations(&spec.network) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
+    }
     let Ok(source) = spec.source() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };

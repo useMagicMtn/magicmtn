@@ -151,7 +151,10 @@ fn pages(database: Database, registry: Registry) -> Router {
         .route("/compute/computers", get(computers))
         .route("/compute/images", get(images))
         .with_state(database.clone())
-        .merge(crate::templates::router(database))
+        .merge(
+            crate::templates::router(database)
+                .layer(axum::Extension(registry.package_registries().clone())),
+        )
         .merge(
             Router::new()
                 .route("/providers", get(providers))

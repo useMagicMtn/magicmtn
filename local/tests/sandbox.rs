@@ -797,7 +797,11 @@ async fn filtered_create_uses_refreshed_offerings_and_replays_the_allocation() -
 {
     let directory = tempfile::tempdir()?;
     let db = Database::open(&directory.path().join("db")).await?;
-    let registry = provider(directory.path())?;
+    let registry = provider(directory.path())?.with_configuration(
+        magicmtn_provider_framework::host::configuration::Configuration::parse(
+            "[registries.internal]\ndomains=['pkgs.example.org']",
+        )?,
+    )?;
     let app = router(
         Store::Sqlite(db.clone()),
         registry.clone(),
@@ -812,8 +816,14 @@ async fn filtered_create_uses_refreshed_offerings_and_replays_the_allocation() -
         StatusCode::UNPROCESSABLE_ENTITY
     );
     db.bootstrap(&registry).await?;
+    let mut unknown = body.clone();
+    unknown["network"] = json!({"internet":"restricted","packages":["unconfigured"]});
+    assert_eq!(
+        request(&app, "POST", "/v1/sandboxes", unknown).await?.0,
+        StatusCode::BAD_REQUEST
+    );
     sqlx::query("UPDATE workspace_template SET network=?")
-        .bind(json!({"internet":"restricted","packages":["npm"]}))
+        .bind(json!({"internet":"restricted","packages":["internal"]}))
         .execute(&db.pool)
         .await?;
     let mut denied = body.clone();
@@ -830,7 +840,7 @@ async fn filtered_create_uses_refreshed_offerings_and_replays_the_allocation() -
     );
     assert_eq!(
         record["metadata"]["network"],
-        json!({"restricted":[{"host":"registry.npmjs.org","port":443}]})
+        json!({"restricted":[{"host":"pkgs.example.org","port":443}]})
     );
     let mut other = body.clone();
     other["network"] = json!({"internet":"restricted"});
