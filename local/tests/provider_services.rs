@@ -18,6 +18,8 @@ use std::time::Duration;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+const PROVIDERS: [&str; 2] = ["ollama", "apple-container"];
+
 fn registry(directory: &std::path::Path) -> anyhow::Result<Registry> {
     use std::os::unix::fs::PermissionsExt;
     let script = directory.join("provider");
@@ -46,7 +48,7 @@ for line in sys.stdin:
     );
     std::fs::write(&script, &code)?;
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700))?;
-    let releases = ["ollama", "apple-container"].into_iter().map(|name| {
+    let releases = PROVIDERS.into_iter().map(|name| {
         serde_json::from_value::<Release>(json!({"package":{"name":name,"version":"0.1.0","protocol_version":1,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"sha256":hex::encode(ring::digest::digest(&ring::digest::SHA256,code.as_bytes()).as_ref())},"manifest":manifest,"active":true,"executable":script}))
     }).collect::<Result<Vec<_>,_>>()?;
     Registry::from_releases(releases)
@@ -66,11 +68,14 @@ async fn request(
     if let Some(token) = token {
         request = request.header("authorization", format!("Bearer {token}"));
     }
-    let response = app
-        .clone()
-        .oneshot(request.body(Body::from(body.to_string())).unwrap())
-        .await
-        .unwrap();
+    let response = magicmtn_engine::public_providers::Visibility::new(
+        PROVIDERS.into_iter().map(String::from).collect(),
+    )
+    .unwrap()
+    .apply(app.clone())
+    .oneshot(request.body(Body::from(body.to_string())).unwrap())
+    .await
+    .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
     (
