@@ -396,6 +396,25 @@ async fn inventory_http_contract(pool: PgPool) {
         expected_generation: fields.generation,
         idempotency_key: "http-compute".into(),
     };
+    // An unconfigured host must not permit updates to private backends.
+    let response = router
+        .clone()
+        .oneshot(
+            Request::patch(format!("/v1/compute/{compute}"))
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(&compute_update).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    let router = magicmtn_engine::public_providers::Visibility::new(vec![
+        compute_update.fields.backend.clone(),
+        "ollama".into(),
+    ])
+    .unwrap()
+    .apply(router);
     for (path, body) in [
         (format!("/v1/models/{model}"), json!(update)),
         (format!("/v1/compute/{compute}"), json!(compute_update)),
