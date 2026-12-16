@@ -57,7 +57,8 @@ def tls_context(directory):
          "-out", "host.pem", "-days", "1", "-extfile", "extensions"],
     ):
         subprocess.run(["openssl", *args], cwd=directory, check=True, capture_output=True)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(directory / "host.pem", directory / "host.key")
     return context
 
