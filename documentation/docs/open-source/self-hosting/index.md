@@ -11,7 +11,7 @@ Everyone with the member role can run commands on other members’ computers and
 ## Prepare the host
 
 1. Choose a dedicated hostname such as `magic.example.org`. Point it at your HTTPS proxy and obtain a TLS certificate.
-2. [Install the CLI](../../cli-basics.md#install) and [install providers](../../providers.md#install-a-provider) as the operating-system user that will run the server. Use the same account and home directory for setup and restarts.
+2. [Install the CLI](../../cli-basics.md#install) and [install providers](../../providers.md#install-a-provider) as the operating-system user that will run the server. You can [use private providers](../../providers.md#use-private-providers) from a local archive or your organization’s registry. Use the same account and home directory for setup and restarts.
 3. Create an empty PostgreSQL database for this installation. Give the database user permission to create tables. Save the connection URL in `/run/secrets/magicmtn-database` and restrict access to the service user. For a remote database, use TLS with certificate verification.
 
 If the service user has a saved remote CLI session, run `magic logout` before starting the server.

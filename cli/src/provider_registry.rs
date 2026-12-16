@@ -14,7 +14,31 @@ use std::{
     time::Duration,
 };
 
-const ORIGIN: &str = "https://magicmtn-provider-registry-993499103295.s3.us-east-2.amazonaws.com";
+const DEFAULT_ORIGIN: &str =
+    "https://magicmtn-provider-registry-993499103295.s3.us-east-2.amazonaws.com";
+
+fn registry_origin(value: Option<&str>) -> Result<String> {
+    let url = reqwest::Url::parse(value.unwrap_or(DEFAULT_ORIGIN))
+        .context("invalid MAGICMTN_PROVIDER_REGISTRY_URL")?;
+    ensure!(
+        url.scheme() == "https"
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none(),
+        "MAGICMTN_PROVIDER_REGISTRY_URL must be an HTTPS base URL without credentials, query or fragment"
+    );
+    Ok(url.as_str().trim_end_matches('/').to_owned())
+}
+
+#[derive(Clone, Copy)]
+struct Source<'a> {
+    origin: &'a str,
+    provider: &'a Provider,
+    artifact: &'a Artifact,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Index {
@@ -88,6 +112,7 @@ fn select<'a>(
         );
         ensure!(
             !provider.version.is_empty()
+                && !matches!(provider.version.as_str(), "." | "..")
                 && provider
                     .version
                     .bytes()
@@ -99,7 +124,7 @@ fn select<'a>(
         .providers
         .iter()
         .find(|p| p.name == name)
-        .context("provider is not available in the MagicMtn Registry")?;
+        .context("provider is not available in the configured registry")?;
     let artifact = provider.platforms.get(platform).context(
         "this provider has no Registry build for your operating system and architecture",
     )?;
@@ -165,19 +190,37 @@ pub(crate) async fn install(names: &[String]) -> Result<()> {
         !names.is_empty() && names.iter().all(|name| valid_name(name)),
         "provide valid provider names"
     );
-    let client = reqwest::Client::builder()
+    let configured = std::env::var("MAGICMTN_PROVIDER_REGISTRY_URL");
+    let origin = registry_origin(match &configured {
+        Ok(value) => Some(value),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            anyhow::bail!("invalid MAGICMTN_PROVIDER_REGISTRY_URL")
+        }
+    })?;
+    let mut client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(120))
-        .build()?;
+        .timeout(Duration::from_secs(120));
+    if let Some(path) = std::env::var_os("MAGICMTN_PROVIDER_REGISTRY_CA_FILE") {
+        ensure!(
+            configured.is_ok(),
+            "set MAGICMTN_PROVIDER_REGISTRY_URL when using a private registry CA"
+        );
+        let pem = std::fs::read(path).context("reading private registry CA certificate")?;
+        let ca = reqwest::Certificate::from_pem(&pem)
+            .context("invalid private registry CA certificate")?;
+        client = client.add_root_certificate(ca);
+    }
+    let client = client.build()?;
     let index: Index = serde_json::from_slice(
-        &download(&client, &format!("{ORIGIN}/index.json"), 1024 * 1024).await?,
+        &download(&client, &format!("{origin}/index.json"), 1024 * 1024).await?,
     )?;
     let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
     // Resolve the entire request before activating any provider.
     let selected = select_many(&index, names, &platform)?;
     for (provider, artifact) in selected {
         let url = format!(
-            "{ORIGIN}/providers/{}/{}/{}.tar.gz",
+            "{origin}/providers/{}/{}/{}.tar.gz",
             provider.name, provider.version, platform
         );
         let bytes = download(&client, &url, 320 * 1024 * 1024)
@@ -188,9 +231,16 @@ pub(crate) async fn install(names: &[String]) -> Result<()> {
                     provider.name
                 )
             })?;
-        install_package(&bytes, Some((provider, artifact)))
-            .await
-            .with_context(|| format!("installing provider {}", provider.name))?;
+        install_package(
+            &bytes,
+            Some(Source {
+                origin: &origin,
+                provider,
+                artifact,
+            }),
+        )
+        .await
+        .with_context(|| format!("installing provider {}", provider.name))?;
     }
     Ok(())
 }
@@ -209,7 +259,7 @@ pub(crate) async fn install_file(file: &Path) -> Result<()> {
     install_package(&bytes, None).await
 }
 
-async fn install_package(bytes: &[u8], source: Option<(&Provider, &Artifact)>) -> Result<()> {
+async fn install_package(bytes: &[u8], source: Option<Source<'_>>) -> Result<()> {
     let root = crate::configuration::directory()?.join("providers");
     // Startup and installs serialize. Installed versions are immutable and
     // activation uses rename, so a running server can keep using pinned releases.
@@ -252,9 +302,12 @@ async fn install_package(bytes: &[u8], source: Option<(&Provider, &Artifact)>) -
 async fn install_at(
     root: &Path,
     bytes: &[u8],
-    source: Option<(&Provider, &Artifact)>,
+    source: Option<Source<'_>>,
 ) -> Result<magicmtn_provider_framework::host::Installed> {
-    if let Some((provider, artifact)) = source {
+    if let Some(Source {
+        provider, artifact, ..
+    }) = source
+    {
         verify_package(bytes, &provider.name, &provider.version, artifact)?;
     }
     let registry = Registry::new(root.to_owned())?;
@@ -265,7 +318,7 @@ async fn install_at(
     // An explicit local package is also a user-authorized installation. Its
     // receipt must not claim registry verification.
     let (origin, archive_sha256) = source
-        .map(|(_, artifact)| (ORIGIN, artifact.sha256.clone()))
+        .map(|source| (source.origin, source.artifact.sha256.clone()))
         .unwrap_or_else(|| ("local-package", format!("{:x}", Sha256::digest(bytes))));
     let mut receipt = tempfile::NamedTempFile::new_in(&directory)?;
     serde_json::to_writer(
@@ -433,6 +486,25 @@ async fn remove_local(registry: &Registry, root: &std::path::Path, name: &str) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn registry_override_accepts_https_prefixes_and_rejects_unsafe_settings() {
+        assert_eq!(registry_origin(None).unwrap(), DEFAULT_ORIGIN);
+        assert_eq!(
+            registry_origin(Some("https://packages.example.com/team/")).unwrap(),
+            "https://packages.example.com/team"
+        );
+        for value in [
+            "",
+            "http://packages.example.com",
+            "file:///etc",
+            "https://user:secret@host/",
+            "https://host/?token=x",
+            "https://host/#x",
+        ] {
+            assert!(registry_origin(Some(value)).is_err());
+        }
+    }
+
     fn fixture() -> Index {
         serde_json::from_value(serde_json::json!({"schema_version":1,"providers":[{"name":"apple-container","description":"Local sandboxes","version":"0.1.2","platforms":{"macos-aarch64":{"sha256":"a".repeat(64),"executable_sha256":"b".repeat(64)}}}]})).unwrap()
     }
@@ -541,6 +613,11 @@ mod tests {
         let root = directory.path();
         let release = root.join("example/1.0.0");
         let receipt = release.join("registry-origin.json");
+        let source = Source {
+            origin: "https://packages.example.com/team",
+            provider: &provider,
+            artifact: &artifact,
+        };
 
         install_at(root, &bytes, None).await.unwrap();
         assert_eq!(
@@ -552,18 +629,14 @@ mod tests {
         assert!(registry.registry_release("example").is_ok());
         let path = release.join("provider");
         std::fs::write(&path, b"changed").unwrap();
-        assert!(install_at(root, &bytes, Some((&provider, &artifact)))
-            .await
-            .is_err());
+        assert!(install_at(root, &bytes, Some(source)).await.is_err());
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&std::fs::read(&receipt).unwrap()).unwrap()
                 ["registry"],
             "local-package"
         );
         std::fs::write(&path, executable).unwrap();
-        let installed = install_at(root, &bytes, Some((&provider, &artifact)))
-            .await
-            .unwrap();
+        let installed = install_at(root, &bytes, Some(source)).await.unwrap();
         assert_eq!(
             registry.registry_release("example").unwrap().pin(),
             installed.pin()
@@ -576,7 +649,7 @@ mod tests {
         assert_eq!(
             recorded,
             json!({
-                "registry": ORIGIN, "pin": installed.pin(), "archive_sha256": artifact.sha256
+                "registry": source.origin, "pin": installed.pin(), "archive_sha256": artifact.sha256
             })
         );
     }

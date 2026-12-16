@@ -74,7 +74,7 @@ async fn list_http(State(s): State<ComputeApiState>, h: HeaderMap) -> Result<Jso
     list(&s.pool, &p).await.map(|mut result| {
         for item in &mut result.compute {
             if !crate::public_providers::contains(&item.fields.backend) {
-                item.fields.display_name = "MagicMtn Cloud".into();
+                item.fields.display_name = crate::public_providers::managed_label().into();
                 item.fields.backend = "magicmtn".into();
                 item.fields.binding_ref = format!("binding:{}", item.id);
                 item.fields.description.clear();
@@ -94,7 +94,7 @@ async fn create_http(
     authorize(&p, "compute_manage")?;
     let r = CreateCompute::parse(b).map_err(invalid)?;
     if !crate::public_providers::contains(&r.fields.backend) {
-        return Err((StatusCode::NOT_FOUND, "provider not found in the Registry"));
+        return Err((StatusCode::NOT_FOUND, "provider not found"));
     }
     create(&s.pool, &p, r).await.map(Json)
 }
@@ -118,7 +118,7 @@ async fn update_http(
         .is_some_and(crate::public_providers::contains)
         || !crate::public_providers::contains(&r.fields.backend)
     {
-        return Err((StatusCode::NOT_FOUND, "provider not found in the Registry"));
+        return Err((StatusCode::NOT_FOUND, "provider not found"));
     }
     update(&s.pool, &p, id, r).await.map(Json)
 }

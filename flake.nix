@@ -52,7 +52,6 @@
               ./auth
               ./interfaces/pi
               ./interfaces/opencode
-              ./registry/providers.json
               ./release/cli-trust.json
               ./runtime/errors.js
               ./runtime/error-worker.js

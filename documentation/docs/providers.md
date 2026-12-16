@@ -14,6 +14,18 @@ magic provider install apple-container
 
 Start the runtime listed in the provider’s requirements before installing its adapter. The command installs the adapter on your computer. Use `magic --local images prepare canonical --provider apple-container` to prepare Canonical for Apple Container after starting the local server. For Apple Container and Firecracker, see [Local sandbox setup](./coding-agents/sandbox-backends/local.md).
 
+## Use private providers
+
+Your organization can run its own providers without publishing them. On the server host, use the same operating system account that runs MagicMtn. Install a trusted package built for that host, then start the server.
+
+```sh
+magic provider install --file ./acme.tar.gz
+magic provider list
+magic server start
+```
+
+For a team installation, follow the [shared workspace setup](./cli-reference/server.md#shared-workspace). If your organization distributes packages from its own HTTPS registry, you can [install by name](./cli-reference/provider.md#use-an-internal-registry).
+
 ## List installed providers
 
 ```sh

@@ -1,5 +1,4 @@
 pub const PI_WORKSPACE_EXTENSION: &str = include_str!("../../interfaces/pi/workspace.js");
-pub const PROVIDER_CATALOG: &str = include_str!("../../registry/providers.json");
 pub const CLI_INSTALLER: &str = include_str!("../../scripts/install-public.sh");
 pub const CLI_TRUST: &str = include_str!("../../release/cli-trust.json");
 

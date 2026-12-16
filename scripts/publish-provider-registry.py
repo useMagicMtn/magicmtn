@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Validate a complete curated release, then optionally publish it to the Registry.
 
-Without --publish this only prepares dist/registry/release. Publishing requires
+Use --catalog and --output-dir to build a standalone HTTPS registry.
+By default this prepares dist/registry/release. Publishing requires
 MagicMtn's AWS credentials and a backend Registry owner connection. A release is
 complete only after its metadata and user documentation are recorded in Postgres.
 """
@@ -11,6 +12,7 @@ import io
 import json
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -88,8 +90,16 @@ def inspect_package(path):
         return manifest
 
 
-def prepare(paths, output, providers=None):
-    catalog = json.loads((ROOT / 'registry/providers.json').read_text())
+def prepare(paths, output, providers=None, *, catalog_path=None):
+    catalog = json.loads((catalog_path or ROOT / 'registry/providers.json').read_text())
+    if catalog_path is not None:
+        if catalog.get('schema_version') != 1 or not catalog.get('providers'):
+            raise ValueError('expected a nonempty version 1 provider catalog')
+        for entry in catalog['providers']:
+            if (not isinstance(entry.get('description'), str) or not entry['description'].strip()
+                    or not entry.get('platforms') or not isinstance(entry['platforms'], list)
+                    or len(entry['platforms']) != len(set(entry['platforms']))):
+                raise ValueError('each provider requires a description and distinct platforms')
     approved = {entry['name']: entry for entry in catalog['providers']}
     if len(approved) != len(catalog['providers']) or any(not re.fullmatch('[a-z][a-z0-9-]{0,63}', name) for name in approved):
         raise ValueError('Registry names must be valid and globally unique')
@@ -120,6 +130,23 @@ def prepare(paths, output, providers=None):
     index = output / 'index.json'
     index.write_text(json.dumps({'schema_version': 1, 'providers': [releases[name] for name in approved]}, indent=2)+'\n')
     return index, uploads
+
+
+def export_registry(packages, catalog, output):
+    """Stage a complete registry without modifying an existing release."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise FileExistsError(output)
+    with tempfile.TemporaryDirectory(dir=output.parent) as directory:
+        staging = Path(directory) / 'release'
+        index, uploads = prepare(packages, staging, catalog_path=catalog)
+        if index.stat().st_size > 1024 * 1024:
+            raise ValueError('registry index exceeds the CLI size limit')
+        for key, source in uploads.items():
+            target = staging / key
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        staging.rename(output)
 
 
 def aws(*args):
@@ -210,11 +237,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('packages', nargs='*', type=Path)
     parser.add_argument('--publish', action='store_true')
-    parser.add_argument('--documentation', type=Path, required=True)
+    parser.add_argument('--documentation', type=Path)
+    parser.add_argument('--catalog', type=Path, help='Deployment catalog for a standalone registry')
+    parser.add_argument('--output-dir', type=Path, help='New directory for a standalone registry')
     parser.add_argument('--registry-publisher', default='magicmtn-publish-provider')
     parser.add_argument('--provider', action='append', help='Publish only this approved provider; preserve all other providers and existing artifacts')
     parser.add_argument('--import-index', type=Path, help='Record an existing Registry index in the backend without uploading or deleting artifacts')
     args = parser.parse_args()
+    if args.catalog or args.output_dir:
+        if not (args.catalog and args.output_dir and args.packages):
+            parser.error('standalone export requires --catalog, --output-dir and packages')
+        if args.publish or args.import_index or args.provider or args.documentation:
+            parser.error('standalone export cannot be combined with public Registry options')
+        export_registry(args.packages, args.catalog, args.output_dir)
+        print(args.output_dir / 'index.json')
+        return
+    if not args.documentation:
+        parser.error('--documentation is required for the public Registry')
     if args.import_index:
         if args.packages or args.publish or args.provider:
             parser.error('--import-index cannot be combined with packages, --publish, or --provider')

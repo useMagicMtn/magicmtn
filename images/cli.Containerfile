@@ -17,7 +17,6 @@ COPY web-ui ./web-ui
 COPY local ./local
 COPY assets ./assets
 COPY runtime ./runtime
-COPY registry ./registry
 COPY scripts/install-public.sh ./scripts/install-public.sh
 COPY tests ./tests
 COPY interfaces/pi ./interfaces/pi

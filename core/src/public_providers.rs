@@ -1,40 +1,84 @@
-//! Customer visibility is Registry membership, independent of runtime enrollment.
-use serde::Deserialize;
+//! Visibility for customer-facing APIs. The host chooses which provider identities
+//! to expose. Installation, organization enrollment and credentials remain separate.
+use anyhow::ensure;
 use serde_json::{json, Value};
-use std::sync::LazyLock;
+use std::{collections::BTreeSet, sync::Arc};
 
-#[derive(Deserialize)]
-struct Catalog {
-    providers: Vec<Provider>,
+#[derive(Clone, Debug)]
+pub struct Visibility {
+    names: Arc<BTreeSet<String>>,
+    managed_label: &'static str,
 }
-#[derive(Deserialize)]
-struct Provider {
-    name: String,
+
+tokio::task_local! {
+    static VISIBLE: Visibility;
 }
-static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../registry/providers.json"))
-        .expect("valid public Registry")
-});
+
+impl Visibility {
+    pub fn new(names: Vec<String>) -> anyhow::Result<Self> {
+        let mut allowed = BTreeSet::new();
+        for name in names {
+            ensure!(
+                magicmtn_provider_framework::host::valid_name(&name),
+                "invalid provider name"
+            );
+            ensure!(allowed.insert(name), "duplicate provider name");
+        }
+        Ok(Self {
+            names: Arc::new(allowed),
+            managed_label: "Managed compute",
+        })
+    }
+
+    pub fn with_managed_label(mut self, label: &'static str) -> Self {
+        self.managed_label = label;
+        self
+    }
+
+    pub async fn scope<F: std::future::Future>(&self, future: F) -> F::Output {
+        VISIBLE.scope(self.clone(), future).await
+    }
+
+    /// Scope the policy to this router, including hosts serving multiple deployments.
+    /// Requests without a policy cannot expose private provider identities.
+    pub fn apply(self, router: axum::Router) -> axum::Router {
+        router.layer(axum::middleware::from_fn_with_state(self, visibility))
+    }
+}
+
+async fn visibility(
+    axum::extract::State(policy): axum::extract::State<Visibility>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    policy.scope(next.run(request)).await
+}
+
+pub(crate) fn managed_label() -> &'static str {
+    VISIBLE
+        .try_with(|policy| policy.managed_label)
+        .unwrap_or("Managed compute")
+}
+
 pub fn contains(name: &str) -> bool {
-    CATALOG
-        .providers
-        .iter()
-        .any(|provider| provider.name == name)
+    VISIBLE
+        .try_with(|policy| policy.names.contains(name))
+        .unwrap_or(false)
 }
+
 pub fn names() -> Vec<String> {
-    CATALOG
-        .providers
-        .iter()
-        .map(|provider| provider.name.clone())
-        .collect()
+    VISIBLE
+        .try_with(|policy| policy.names.iter().cloned().collect())
+        .unwrap_or_default()
 }
+
 pub fn require(name: &str) -> Result<(), (axum::http::StatusCode, String)> {
     if contains(name) {
         Ok(())
     } else {
         Err((
             axum::http::StatusCode::NOT_FOUND,
-            "provider not found in the Registry".into(),
+            "provider not found".into(),
         ))
     }
 }
@@ -123,7 +167,7 @@ pub fn snapshot(value: &mut Value) {
             fields.remove(key);
         }
         if fields.contains_key("backend") && fields.contains_key("display_name") {
-            fields.insert("display_name".into(), json!("MagicMtn Cloud"));
+            fields.insert("display_name".into(), json!(managed_label()));
         }
     }
     for key in ["model_configuration", "model_snapshot", "compute_snapshot"] {
@@ -138,15 +182,33 @@ pub fn snapshot(value: &mut Value) {
 mod tests {
     use super::*;
     #[test]
-    fn only_registry_members_are_public() {
-        assert!(contains("apple-container"));
-        assert!(contains("aws"));
-        assert!(contains("firecracker"));
-        assert!(contains("modal"));
-        for name in ["fireworks", "e2b", "future-private-provider"] {
-            assert!(!contains(name));
+    fn policy_rejects_invalid_and_duplicate_names() {
+        for name in ["", "../other", "MixedCase"] {
+            assert!(Visibility::new(vec![name.into()]).is_err());
         }
+        assert!(Visibility::new(vec!["acme".into(), "acme".into()]).is_err());
     }
+
+    #[tokio::test]
+    async fn deployments_have_independent_visibility() {
+        async fn check(visible: &str, private: &str) {
+            let policy = Visibility::new(vec![visible.into()]).unwrap();
+            VISIBLE.scope(policy, async {
+                tokio::task::yield_now().await;
+                assert!(require(visible).is_ok());
+                assert!(require(private).is_err());
+                assert_eq!(library()["sandbox_providers"], json!([visible]));
+                let mut record = json!({"backend":visible,"model_snapshot":{"provider":private,"connection_ref":"secret"}});
+                snapshot(&mut record);
+                assert_eq!(record["backend"], visible);
+                assert!(record["model_snapshot"].get("connection_ref").is_none());
+            }).await;
+        }
+        tokio::join!(check("acme", "other"), check("other", "acme"));
+        assert!(names().is_empty());
+        assert!(require("acme").is_err());
+    }
+
     #[test]
     fn public_model_preserves_selection_without_disclosing_adapter() {
         let mut fields = crate::provider_model_catalog::fields(

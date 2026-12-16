@@ -8,7 +8,6 @@ filegroup(
     name = "fixtures",
     srcs = glob([
         "tests/fixtures/**",
-        "registry/*.json",
     ]),
     visibility = ["//visibility:public"],
 )

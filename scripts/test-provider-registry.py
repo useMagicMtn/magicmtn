@@ -25,6 +25,30 @@ class RegistryReleaseTests(unittest.TestCase):
                 archive.addfile(info, io.BytesIO(body))
         return path
 
+    def test_standalone_registry_uses_only_the_deployment_catalog(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = self.package(root, name='internal')
+            catalog = root / 'catalog.json'
+            catalog.write_text(json.dumps({'schema_version': 1, 'providers': [
+                {'name': 'internal', 'description': 'Internal compute', 'platforms': ['linux-aarch64']}
+            ]}))
+            output = root / 'registry'
+            with patch.object(publisher, 'ROOT', root), patch.object(publisher, 'aws') as aws:
+                publisher.export_registry([package], catalog, output)
+                aws.assert_not_called()
+            index = json.loads((output / 'index.json').read_text())
+            self.assertEqual([item['name'] for item in index['providers']], ['internal'])
+            artifact = output / 'providers/internal/0.1.0/linux-aarch64.tar.gz'
+            self.assertEqual(artifact.read_bytes(), package.read_bytes())
+            self.assertEqual(index['providers'][0]['platforms']['linux-aarch64']['sha256'],
+                             publisher.digest(artifact.read_bytes()))
+            with self.assertRaises(FileExistsError):
+                publisher.export_registry([package], catalog, output)
+            with self.assertRaisesRegex(ValueError, 'not approved'):
+                publisher.export_registry([self.package(root)], catalog, root / 'other')
+            self.assertFalse((root / 'other').exists())
+
     def test_diagnostic_protocols_are_admitted_and_reserved_protocol_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary)
