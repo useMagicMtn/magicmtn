@@ -12,7 +12,7 @@ const connection = { id: "7f0b4271-bf76-4de0-8e76-ddd1b0e5ee13", display_name: "
 const model = { id: "5269bd6d-e31d-42e8-812f-989be2bb3e57", display_name: "Model", provider: "fireworks" };
 const workspace = { id: "d215125b-4896-4ca4-a36f-aefdeea095fb", provider: "exe", status: "running", created_at: "2026-10-14" };
 
-async function fixture(t, { image = true, workspaces = [], failCreate = false, failAttach = false, interruptAttach = false, removeCliBeforeAttach = false, signedIn = true, local = false, localImages = [{name:"canonical",is_default:true,preparations:[{provider:"modal",ready:true}]}], models = [model], connections = [connection], defaults = {} } = {}) {
+async function fixture(t, { image = true, workspaces = [], failCreate = false, failAttach = false, interruptAttach = false, removeCliBeforeAttach = false, signedIn = true, local = false, localImages = [{name:"canonical",is_default:true,preparations:[{provider:"modal",ready:true}]}], models = [model], defaults = {} } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "magicmtn-extension-"));
   const log = join(directory, "calls.jsonl");
   writeFileSync(log, "");
@@ -146,9 +146,7 @@ test("signed-in menu shows the account name without authentication options", asy
 });
 test("Default uses account catalogs, chooses only a model, and saves without provisioning", async (t) => {
   const baseten = { ...model, id: "baseten-model", display_name: "GLM 5.3 Flash", provider: "baseten" };
-  const apple = { ...connection, id: "apple", provider: "apple-container" };
-  const modal = { ...connection, id: "modal", provider: "modal" };
-  const f = await fixture(t, { models: [model, baseten], connections: [apple, connection, modal] });
+  const f = await fixture(t, { models: [model, baseten] });
   f.choices.push(1);
   await f.command.handler("default", f.ctx);
   assert.equal(f.menus[0].title, "Choose default model");
@@ -256,7 +254,7 @@ test("no eligible managed default does not silently connect the current Pi model
 test("new uses saved defaults even when they are not first in the catalog", async (t) => {
   const secondModel = { ...model, id: "second-model" };
   const secondConnection = { ...connection, id: "second-connection" };
-  const f = await fixture(t, { models: [model, secondModel], connections: [connection, secondConnection], defaults: { inference_source: "magicmtn", model_id: secondModel.id, connection_id: secondConnection.id } });
+  const f = await fixture(t, { models: [model, secondModel], defaults: { inference_source: "magicmtn", model_id: secondModel.id, connection_id: secondConnection.id } });
   f.ctx.model = { id: "local-model", provider: "local" };
   await f.command.handler("new", f.ctx);
   assert.deepEqual(f.calls()[2], ["pi", "create", "--model", secondModel.id]);
@@ -305,11 +303,6 @@ test("a missing magic executable shows the launch error", async (t) => {
   await f.command.handler("new", f.ctx);
   assert.deepEqual(f.calls().map((args) => args[1]), ["account", "catalog", "create"]);
   assert.match(f.notices.at(-1).message, /refresh its saved path/);
-});
-test("new workspace delegates placement without a backend catalog", async (t) => {
-  const f = await fixture(t, { connections: [] });
-  await f.command.handler("new", f.ctx);
-  assert.deepEqual(f.calls()[2], ["pi", "create", "--model", model.id]);
 });
 test("open lists every live instance across backends without grouping", async (t) => {
   const second = { ...workspace, id: "second-apple", provider: "apple-container" };
