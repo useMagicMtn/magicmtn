@@ -323,6 +323,9 @@ enum ComputerCommands {
         disk: Quantity,
         #[arg(long)]
         image: Option<String>,
+        /// Load a workload secret binding configured for the provider connection
+        #[arg(long)]
+        secret_binding: Option<String>,
         /// Select a MagicMtn inference model (defaults to your saved Pi preference)
         #[arg(long, conflicts_with_all = ["image", "pi_connection"])]
         model: Option<uuid::Uuid>,
@@ -1044,6 +1047,7 @@ async fn run(mut cli: Cli) -> Result<()> {
     use reqwest::Method;
     match command {
         ComputerCommands::New {
+            secret_binding,
             restricted,
             unrestricted,
             packages,
@@ -1095,6 +1099,13 @@ async fn run(mut cli: Cli) -> Result<()> {
                     ),
                 }
             };
+            if let Some(binding) = secret_binding {
+                anyhow::ensure!(
+                    route == "v1/sandboxes",
+                    "secret bindings require a sandbox launch"
+                );
+                body["secret_binding"] = json!(binding);
+            }
             if unrestricted {
                 body["network"] = json!({"internet":"unrestricted"});
             } else if restricted {

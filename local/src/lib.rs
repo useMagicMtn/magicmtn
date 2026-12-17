@@ -265,6 +265,35 @@ pub async fn serve(
         auth_config.is_some() || !marker.try_exists()?,
         "this installation requires --auth-config"
     );
+    let auth = auth_config
+        .as_deref()
+        .map(production::Settings::load)
+        .transpose()?;
+    fs::create_dir_all(&options.provider_directory)?;
+    let provider_lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(options.provider_directory.join(".lock"))?;
+    provider_lock
+        .try_lock_shared()
+        .context("provider store is being modified")?;
+    let registry = Registry::new(options.provider_directory.clone())?.with_configuration(config)?;
+    let auth = match auth {
+        Some(mut settings) => match settings.postgres_sandboxes.take() {
+            Some(deployment) => {
+                return production::postgres::serve(options, settings, deployment, registry, ready)
+                    .await
+            }
+            None => Some(settings),
+        },
+        None => None,
+    };
+    ensure!(
+        !options.directory.join("postgres-sandboxes").exists(),
+        "this installation requires PostgreSQL sandbox storage"
+    );
     let path = options.directory.join("magicmtn.sqlite3");
     // A pre-SQLite installation must be selected explicitly by the operator;
     // never replace its apparent state with a fresh empty database.
@@ -276,17 +305,6 @@ pub async fn serve(
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
     }
-    fs::create_dir_all(&options.provider_directory)?;
-    let provider_lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(options.provider_directory.join(".lock"))?;
-    provider_lock
-        .try_lock_shared()
-        .context("provider store is being modified")?;
-    let registry = Registry::new(options.provider_directory)?.with_configuration(config)?;
     let mut overrides = std::collections::BTreeMap::new();
     if let Some(network) = &options.network {
         overrides.insert(
@@ -312,8 +330,8 @@ pub async fn serve(
         .await
         .with_context(|| format!("binding dashboard at {}", options.ui_bind))?;
     let ui_address = ui_listener.local_addr()?;
-    let workspace = if let Some(config) = auth_config {
-        let host = production::Host::open(&config, database.id).await?;
+    let workspace = if let Some(settings) = auth {
+        let host = production::Host::from_settings(settings, database.id, false).await?;
         if !marker.try_exists()? {
             File::create_new(&marker)?.sync_all()?;
         }
@@ -410,6 +428,24 @@ pub async fn serve(
         eprintln!("Sign in within 60 seconds: {link}");
     }
     eprintln!("Run `magic login` for a fresh dashboard link.");
+    let result = serve_listeners((listener, app), (ui_listener, dashboard), stop, stopped).await;
+    pi_worker.abort();
+    let _ = pi_worker.await;
+    templates.abort();
+    let _ = templates.await;
+    worker.abort();
+    let _ = worker.await;
+    registry.shutdown().await;
+    database.pool.close().await;
+    result.map(|_| ()).context("serving local MagicMtn")
+}
+
+async fn serve_listeners(
+    (listener, app): (tokio::net::TcpListener, Router),
+    (ui_listener, dashboard): (tokio::net::TcpListener, Router),
+    stop: tokio::sync::watch::Sender<bool>,
+    stopped: tokio::sync::watch::Receiver<bool>,
+) -> std::io::Result<()> {
     let mut api_stopped = stopped.clone();
     let mut ui_stopped = stopped;
     let signal = tokio::spawn(async move {
@@ -424,15 +460,7 @@ pub async fn serve(
     });
     let result = tokio::try_join!(async { api.await }, async { ui.await });
     signal.abort();
-    pi_worker.abort();
-    let _ = pi_worker.await;
-    templates.abort();
-    let _ = templates.await;
-    worker.abort();
-    let _ = worker.await;
-    registry.shutdown().await;
-    database.pool.close().await;
-    result.map(|_| ()).context("serving local MagicMtn")
+    result.map(|_| ())
 }
 
 async fn shutdown() {

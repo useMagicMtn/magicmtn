@@ -759,6 +759,7 @@ async fn prepared_image_evidence_survives_provider_create_and_database_reopen() 
             registry: registry.clone(),
         },
         Create {
+            secret_binding: None,
             runtime_origins: vec![],
             network: Default::default(),
             filters: None,

@@ -114,7 +114,7 @@ pub(super) async fn assemble(
     })
 }
 
-async fn headers(req: Request, next: Next) -> Response {
+pub(super) async fn headers(req: Request, next: Next) -> Response {
     let mut response = next.run(req).await;
     for (name, value) in [
         (header::CACHE_CONTROL, "no-store"),

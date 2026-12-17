@@ -592,13 +592,22 @@ done
                 ])
                 .with_egress();
                 capabilities.setup = Some(magicmtn_sdk::provider_setup::SetupSpec {
-                    options: [(
-                        "state_directory".into(),
-                        magicmtn_sdk::provider_setup::ConfigurationOption {
-                            description: "Persistent provider state".into(),
-                            default: None,
-                        },
-                    )]
+                    options: [
+                        (
+                            "secret_bindings".into(),
+                            magicmtn_sdk::provider_setup::ConfigurationOption {
+                                description: "Workload secret bindings".into(),
+                                default: None,
+                            },
+                        ),
+                        (
+                            "state_directory".into(),
+                            magicmtn_sdk::provider_setup::ConfigurationOption {
+                                description: "Persistent provider state".into(),
+                                default: None,
+                            },
+                        ),
+                    ]
                     .into(),
                 });
                 capabilities
@@ -626,8 +635,8 @@ while IFS= read -r frame; do
     case "$frame" in
       *'"name":"provider_configure"'*)
         case "$frame" in *'"state_directory":"__STATE_ROOT__/'*) ;; *) exit 1 ;; esac
-        printf 'setup\n' >> '__SETUP_LOG__'; reply "$id" '{"kind":"configured_connection","value":{"account":"'"$account"'","configuration":{"MAGICMTN_FIXTURE_APP_ID":"app-a"}}}' ;;
-      *'"name":"sandbox_create"'*) reply "$id" '{"kind":"sandbox","value":{"provider_id":"account-a-sandbox","status":"running","create_time_ms":null,"metadata":null}}' ;;
+        printf 'setup\n' >> '__SETUP_LOG__'; reply "$id" '{"kind":"configured_connection","value":{"account":"'"$account"'","configuration":{"MAGICMTN_FIXTURE_APP_ID":"app-a","MAGICMTN_FIXTURE_SECRET_BINDINGS":"{\"alpha\":{},\"beta\":{}}"}}}' ;;
+      *'"name":"sandbox_create"'*) reply "$id" '{"kind":"sandbox","value":{"provider_id":"account-a-sandbox'"${MAGICMTN_SANDBOX_SECRET_BINDING:+-$MAGICMTN_SANDBOX_SECRET_BINDING}"'","status":"running","create_time_ms":null,"metadata":null}}' ;;
       *'"name":"sandbox_exec_bounded"'*) reply "$id" '{"kind":"exec","value":{"stdout":"'"$version"'","stderr":"","exit_code":0,"elapsed_ms":0,"timed_out":false,"truncated":false}}' ;;
       *) exit 1 ;;
     esac
@@ -746,6 +755,30 @@ done
             .await
             .0,
             StatusCode::OK
+        );
+        for name in ["alpha", "beta"] {
+            let mut bound = create.clone();
+            bound["idempotency_key"] = json!(Uuid::new_v4());
+            bound["secret_binding"] = json!(name);
+            let (status, result) =
+                request(&app, "POST", "/v1/sandboxes", bound.clone(), true).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(result["provider_id"], format!("account-a-sandbox-{name}"));
+            let (_, retried) = request(&app, "POST", "/v1/sandboxes", bound.clone(), true).await;
+            assert_eq!(retried["id"], result["id"]);
+            bound["secret_binding"] = json!(if name == "alpha" { "beta" } else { "alpha" });
+            assert_eq!(
+                request(&app, "POST", "/v1/sandboxes", bound, true).await.0,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        let mut unknown = create.clone();
+        unknown["secret_binding"] = json!("unknown");
+        assert_eq!(
+            request(&app, "POST", "/v1/sandboxes", unknown, true)
+                .await
+                .0,
+            StatusCode::BAD_REQUEST
         );
         let configured = database.binding(None, None, "fixture").await.unwrap();
         assert_eq!(configured.configuration["MAGICMTN_FIXTURE_APP_ID"], "app-a");

@@ -1106,6 +1106,7 @@ pub async fn dispatch_store(
         operation,
         timeout,
         DispatchOptions {
+            secret_binding: None,
             cleanup,
             image: None,
             admission: None,
@@ -1145,6 +1146,7 @@ pub async fn dispatch_prepared_create(
         operation,
         timeout,
         DispatchOptions {
+            secret_binding: None,
             cleanup: false,
             image: Some(image),
             admission: None,
@@ -1154,6 +1156,7 @@ pub async fn dispatch_prepared_create(
 }
 
 pub(crate) struct DispatchOptions<'a> {
+    pub secret_binding: Option<&'a str>,
     pub cleanup: bool,
     pub image: Option<&'a PreparedImage>,
     pub admission: Option<magicmtn_provider_framework::host::CredentialAdmission>,
@@ -1181,6 +1184,7 @@ pub(crate) async fn dispatch_prepared(
         operation,
         timeout,
         DispatchOptions {
+            secret_binding: None,
             cleanup,
             image: None,
             admission,
@@ -1230,6 +1234,14 @@ pub(crate) async fn dispatch_with_image(
         None => admit_credential(registry, binding)?,
     };
     let mut configuration = binding.configuration.clone();
+    configuration.remove("MAGICMTN_SANDBOX_SECRET_BINDING");
+    if let Some(name) = options.secret_binding {
+        ensure!(
+            admitted.is_some(),
+            "secret binding requires scoped provider startup"
+        );
+        configuration.insert("MAGICMTN_SANDBOX_SECRET_BINDING".into(), name.into());
+    }
     if let Some(image) = options.image {
         let (key, value) = prepared_image_configuration(binding, &operation, image)?;
         configuration.insert(key.into(), value);

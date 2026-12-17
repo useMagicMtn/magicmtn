@@ -84,3 +84,9 @@ magic --local pi catalog --refresh
 For a PostgreSQL installation, refresh a configured connection with `POST /v1/provider-connections/<CONNECTION_UUID>/models/refresh`. Discovered registrations keep their identities and user settings. Catalog availability is stored separately from an administrator's enabled/disabled setting, and manually registered models retain their own lifecycle.
 
 Mutable SDK registries persist snapshots beneath their provider directory in `.model-catalogs`. Hosts using immutable deployment catalogs can supply a writable directory with `Registry::with_model_catalog_directory` or `MAGICMTN_MODEL_CATALOG_DIRECTORY`.
+
+## Workload secret bindings
+
+A provider can declare the `secret_bindings` setup option and return an operator-configured JSON map in `MAGICMTN_<PROVIDER>_SECRET_BINDINGS`. Use the uppercase provider name with hyphens replaced by underscores. Each map key is a binding name and each value contains provider-native references. Keep secret values in the workload secret store.
+
+A client supplies the optional `secret_binding` name on `POST /v1/sandboxes`, or uses `magic computer new --secret-binding NAME`. The host checks the selected connection and includes `MAGICMTN_SANDBOX_SECRET_BINDING` in the sandbox-specific provider process configuration at creation. A directly hosted, credential-aware provider advertising this option must resolve that name against its configured map, scope delivery to the new machine, and fail creation or initialization if it cannot load the requested binding. Both sized and unsized creates use the same contract.

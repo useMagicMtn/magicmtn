@@ -5,6 +5,7 @@ mod desktop;
 mod oidc;
 #[cfg(feature = "passkeys")]
 mod passkeys;
+pub(super) mod postgres;
 
 use anyhow::{ensure, Context, Result};
 use axum::{
@@ -31,7 +32,9 @@ type Web<T> = Result<T, StatusCode>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Settings {
+pub(super) struct Settings {
+    #[serde(default)]
+    pub(super) postgres_sandboxes: Option<postgres::Configuration>,
     origin: String,
     database_url_file: std::path::PathBuf,
     oidc: Option<oidc::Settings>,
@@ -80,10 +83,19 @@ fn storage(err: sqlx::Error) -> StatusCode {
     StatusCode::SERVICE_UNAVAILABLE
 }
 
+impl Settings {
+    pub(super) fn load(path: &Path) -> Result<Self> {
+        toml::from_str(&std::fs::read_to_string(path)?)
+            .map_err(|_| anyhow::anyhow!("invalid authentication settings"))
+    }
+}
+
 impl Host {
-    pub async fn open(path: &Path, id: Uuid) -> Result<Self> {
-        let settings: Settings = toml::from_str(&std::fs::read_to_string(path)?)
-            .map_err(|_| anyhow::anyhow!("invalid authentication settings"))?;
+    pub(super) async fn from_settings(
+        settings: Settings,
+        id: Uuid,
+        shared_database: bool,
+    ) -> Result<Self> {
         let origin = settings.origin;
         let url = reqwest::Url::parse(&origin)?;
         ensure!(
@@ -92,9 +104,13 @@ impl Host {
         );
         let db = std::fs::read_to_string(settings.database_url_file)
             .context("reading authentication database URL")?;
+        let mut options: sqlx::postgres::PgConnectOptions = db.trim().parse()?;
+        if shared_database {
+            options = options.options([("search_path", "magicmtn_auth")]);
+        }
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(8)
-            .connect(db.trim())
+            .connect_with(options)
             .await
             .context("connecting to authentication database")?;
         sqlx::migrate!("./auth_migrations").run(&pool).await?;
@@ -308,7 +324,7 @@ pub(super) fn api(
             store: Store::Sqlite(database.clone()),
             registry,
         },
-        Arc::new(WorkspacePolicy(LocalPolicy { ttl_seconds })),
+        Arc::new(WorkspacePolicy(LocalPolicy { ttl_seconds }, None)),
     )
     .route(
         "/v1/images",
@@ -323,7 +339,7 @@ pub(super) fn api(
 
 /// Reuse local placement and lifetime decisions without returning private
 /// provider bindings or provider-specific metadata to remote clients.
-pub(super) struct WorkspacePolicy(pub super::LocalPolicy);
+pub(super) struct WorkspacePolicy(pub super::LocalPolicy, Option<String>);
 impl magicmtn_engine::sandboxes::SandboxPolicy for WorkspacePolicy {
     fn admit_local(&self) -> Result<(), magicmtn_engine::sandboxes::ApiError> {
         self.0.admit_local()
@@ -335,7 +351,7 @@ impl magicmtn_engine::sandboxes::SandboxPolicy for WorkspacePolicy {
         self.0.preferred_connection(provider)
     }
     fn default_template(&self) -> Option<String> {
-        self.0.default_template()
+        self.1.clone().or_else(|| self.0.default_template())
     }
     fn public_record(&self, mut record: Value) -> Value {
         record["metadata"] = json!({});

@@ -353,3 +353,58 @@ async fn passkey_roundtrip(client: &mut Client, password: &str) {
     assert_eq!(status, 200);
     client.cookie = session;
 }
+
+#[sqlx::test(migrations = false)]
+async fn postgres_sandbox_installation_reopens_with_the_same_service_token(pool: PgPool) {
+    // SQLx allocates an isolated database per test. Keep the test connection's
+    // socket, TLS, and port settings when opening the independent auth pool.
+    let mut url = reqwest::Url::parse(&std::env::var("DATABASE_URL").unwrap()).unwrap();
+    url.set_path(pool.connect_options().get_database().unwrap());
+    let directory = tempfile::tempdir().unwrap();
+    let url_file = directory.path().join("database-url");
+    std::fs::write(&url_file, url.as_str()).unwrap();
+    let mut installation = None;
+    let token = secret();
+    for _ in 0..2 {
+        let host_files = tempfile::tempdir().unwrap();
+        crate::initialize(&pool).await.unwrap();
+        sqlx::query("CREATE SCHEMA IF NOT EXISTS magicmtn_auth")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let id = magicmtn_engine::workspace::current(&pool).await.unwrap();
+        let settings = Settings {
+            origin: ORIGIN.into(),
+            database_url_file: url_file.clone(),
+            oidc: None,
+            postgres_sandboxes: None,
+        };
+        let host = Host::from_settings(settings, id, true).await.unwrap();
+        if let Some(original) = installation {
+            assert_eq!(id, original);
+        } else {
+            installation = Some(id);
+            sqlx::query("WITH member AS (INSERT INTO principals(subject,email,role,service) VALUES ('service:test','service@example.test','member',true) RETURNING id) INSERT INTO sessions(digest,principal,expires_at,browser) SELECT $1,id,now()+interval '1 day',false FROM member")
+                .bind(digest(&token)).execute(&host.pool).await.unwrap();
+        }
+        let registry = super::super::Registry::new(host_files.path().to_owned()).unwrap();
+        let api = magicmtn_engine::sandboxes::router(
+            crate::ServiceState {
+                store: pool.clone().into(),
+                registry,
+            },
+            Arc::new(WorkspacePolicy(
+                crate::LocalPolicy { ttl_seconds: 60 },
+                None,
+            )),
+        );
+        let client = Client {
+            app: host.router(Router::new(), api),
+            cookie: String::new(),
+        };
+        assert_eq!(
+            client.send("/v1/sandboxes", None, Some(&token)).await.0,
+            StatusCode::OK
+        );
+    }
+}

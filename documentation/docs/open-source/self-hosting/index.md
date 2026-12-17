@@ -89,3 +89,27 @@ magic images list
 Use [`magic computer exec`](../../cli-reference/computer.md) to run commands remotely. Configure providers, prepare images, open interactive shells and run local Pi sessions on the host. New computers use the host’s placement and lifetime settings.
 
 Next, [give your team access](users-and-permissions.md) or [connect an automated client](service-accounts.md).
+
+## Run a PostgreSQL sandbox control plane
+
+For a sandbox service with a replaceable host, point `database_url_file` at a dedicated PostgreSQL database and add a `postgres_sandboxes` table to the authentication configuration. Start the server in a fresh local directory. This mode serves the sandbox API and workspace account management. It keeps installation identity, accounts, service sessions, provider connection settings, image mappings, and sandbox lifecycle records in the database.
+
+```toml
+origin = "https://magic.example.org"
+database_url_file = "/run/secrets/magicmtn-database"
+
+[postgres_sandboxes]
+default_image = "example/runner@sha256:YOUR_PLATFORM_DIGEST"
+
+[postgres_sandboxes.providers.aws]
+credential_file = "/run/secrets/aws-provider.json"
+
+[postgres_sandboxes.providers.aws.options]
+region = "us-east-2"
+microvm_egress_connectors = '["arn:aws:lambda:us-east-2:aws:network-connector:aws-network-connector:INTERNET_EGRESS"]'
+microvm_images = '{"example/runner@sha256:YOUR_PLATFORM_DIGEST":"arn:aws:lambda:us-east-2:123456789012:microvm-image:runner@1.0"}'
+```
+
+Install each declared provider package before starting the service. Mount its JSON credential file from your deployment's secret store. First startup applies the declared setup options. Subsequent starts verify the mounted credentials against the saved account and reuse the stored configuration. Changing the provider release or its declared options reapplies setup. To apply additional provider options, use `magic provider configure NAME --secret-file PATH --option KEY=VALUE` with the mounted credential. To rotate it, update the mounted secret and run configure again or restart the service. Use a provider-native pinned image mapping and its OCI reference for sandbox creation.
+
+For host replacement, restore the deployment configuration, mounted secrets, and pinned provider packages, including versions used by active machines. Start the service with the same PostgreSQL database and HTTPS origin. Existing service tokens and sandbox IDs continue to address the same installation.
