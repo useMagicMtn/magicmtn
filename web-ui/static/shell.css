@@ -47,7 +47,6 @@ body { background: var(--bg); background-image: none; font: 14px/1.6 var(--font-
 .sidebar-section-label { padding: 0 12px; margin: 4px 0 10px; font-size: 11px; font-weight: 500; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 .dashboard-sidebar .sidebar-workspace { margin-bottom: 28px; }
 .dashboard-sidebar .sidebar-resources { margin-top: auto; padding-top: 28px; }
-.dashboard-sidebar .invites-link { color: var(--accent); font-size: 12px; }
 .workspace-frame { position: fixed; inset: 12px 12px var(--statusbar-height) var(--sidebar-offset, var(--sidebar-width)); display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--workspace); border: 1px solid var(--line); border-radius: 14px; }
 .workspace-topbar { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex: none; padding: 10px 28px; border-bottom: 1px solid var(--line); }
 .workspace-breadcrumb { display: flex; align-items: center; gap: 14px; font: 13px var(--font-ui); color: var(--muted); }

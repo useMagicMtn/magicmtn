@@ -57,8 +57,6 @@ main {
 .ck-top-menu__link[aria-current="page"] { color: var(--text); background: var(--soft); border-color: var(--muted); }
 .ck-top-menu__link.dashboard-brand { padding: 0; border: 0; background: transparent; justify-content: flex-start; }
 .dashboard-wordmark { width: 132px; }
-.ck-top-menu__link.invites-link { color: var(--accent); border-color: var(--accent); }
-.ck-top-menu__link.invites-link:hover { background: var(--soft); }
 .account-menu { position: relative; }
 .onboarding-tooltip {
   position: fixed;
@@ -135,9 +133,6 @@ main {
 }
 .page-heading > div:first-child { min-width: 0; }
 .page-heading > .button, .agent-heading-actions { flex-shrink: 0; margin-top: 28px; }
-.agents-coming-soon { display: flex; min-height: 50vh; max-width: 620px; margin: 0 auto; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.agents-coming-soon p { color: var(--muted); }
-.agents-coming-soon a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 h1 { font-size: 30px; font-weight: 700; line-height: 1.35; letter-spacing: -.035em; margin-bottom: 12px; overflow-wrap: anywhere; }
 h2 { font-size: 17px; line-height: 1.5; font-weight: 500; }
 h3 { font-size: 15px; line-height: 1.5; font-weight: 500; }
@@ -328,22 +323,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .7; }
   .account-menu-trigger { width: 100%; box-sizing: border-box; }
 }
 
-/* Keep the shared copyright at the bottom of short and long pages. */
 body { min-height: 100vh; display: flex; flex-direction: column; }
 body > main { flex: 1; }
-.dashboard-copyright {
-  flex-shrink: 0;
-  width: calc(100% - 40px);
-  max-width: var(--dashboard-width);
-  margin-inline: auto;
-  padding: 20px 0;
-  color: var(--muted);
-  font-size: 11px;
-  text-align: center;
-}
-
-.dashboard-copyright a { text-decoration: underline; text-underline-offset: 0.15em; }
-
 
 /* Available integrations use a reusable responsive tile grid. */
 .integration-grid {
