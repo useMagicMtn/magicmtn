@@ -23,9 +23,6 @@ on:
       - 'scripts/install-public.sh'
       - 'scripts/test-install-public.sh'
       - 'tests/fixtures/cli-release/**'
-      - 'server/src/cli_installer.rs'
-      - 'server/src/authentication.rs'
-      - 'server/tests/cli_installer.rs'
       - '.github/workflows/cli-release*.yml'
   push:
     branches: [main]
@@ -50,9 +47,6 @@ on:
       - 'scripts/install-public.sh'
       - 'scripts/test-install-public.sh'
       - 'tests/fixtures/cli-release/**'
-      - 'server/src/cli_installer.rs'
-      - 'server/src/authentication.rs'
-      - 'server/tests/cli_installer.rs'
       - '.github/workflows/cli-release*.yml'
   workflow_call:
   workflow_dispatch:
