@@ -1394,7 +1394,7 @@ mod tests {
     #[test]
     fn e2b_template_additions_preserve_pinned_images() {
         let key = "MAGICMTN_E2B_TEMPLATES".to_owned();
-        let saved = BTreeMap::from([(
+        let mut saved = BTreeMap::from([(
             key.clone(),
             json!({"image@sha256:old":"template-old"}).to_string(),
         )]);
@@ -1421,7 +1421,7 @@ mod tests {
             )
             .is_err());
         }
-        assert!(apply_managed_configuration("modal", &mut saved.clone(), &current).is_err());
+        assert!(apply_managed_configuration("modal", &mut saved, &current).is_err());
     }
 
     fn prepared_test_binding() -> Binding {

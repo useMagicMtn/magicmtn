@@ -455,7 +455,7 @@ mod tests {
         a["system_prompt"] = Value::String("é".repeat(50_000));
         let a = seal(&a).unwrap();
         assert!(ArtifactV1::parse(&a).is_ok());
-        let mut too_large = a.clone();
+        let mut too_large = a;
         too_large["system_prompt"] = Value::String("é".repeat(50_001));
         assert!(seal(&too_large).is_err());
     }

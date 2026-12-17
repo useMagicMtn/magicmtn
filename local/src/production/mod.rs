@@ -312,14 +312,11 @@ pub(super) fn api(
     )
     .route(
         "/v1/images",
-        get({
-            let db = database.clone();
-            move || async move {
-                magicmtn_engine::sandbox_images::list(&db)
-                    .await
-                    .map(Json)
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
-            }
+        get(move || async move {
+            magicmtn_engine::sandbox_images::list(&database)
+                .await
+                .map(Json)
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
         }),
     )
 }

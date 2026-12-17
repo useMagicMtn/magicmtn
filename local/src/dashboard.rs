@@ -94,12 +94,7 @@ pub(super) async fn assemble(
     let pages = pages(database.clone(), registry.clone());
     let (public, controls, origin, startup) = if let Some(host) = host {
         let api = crate::production::api(database, registry, ttl_seconds);
-        (
-            host.router(pages, api),
-            host.controls(),
-            host.origin.clone(),
-            None,
-        )
+        (host.router(pages, api), host.controls(), host.origin, None)
     } else {
         let local = Dashboard::new(database, address);
         let link = if std::io::stderr().is_terminal() {

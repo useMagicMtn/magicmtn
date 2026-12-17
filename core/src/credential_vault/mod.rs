@@ -457,7 +457,7 @@ mod tests {
             },
             CredentialScope {
                 purpose: "github.installation".into(),
-                ..scope.clone()
+                ..scope
             },
         ];
         for other in other_scopes {

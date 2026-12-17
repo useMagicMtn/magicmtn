@@ -114,7 +114,7 @@ mod tests {
             network
         );
         assert_eq!(
-            effective(&catalog, Some(empty.clone()), network.clone(), open.clone()).unwrap(),
+            effective(&catalog, Some(empty.clone()), network, open.clone()).unwrap(),
             empty
         );
         assert!(matches_saved(&None, &json!({})));
