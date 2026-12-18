@@ -570,12 +570,8 @@ done
         registry.shutdown().await;
     }
 
-    #[tokio::test]
-    async fn configuration_is_bound_to_account_and_survives_restart() {
-        let directory = tempfile::tempdir().unwrap();
-        let root = directory.path();
+    fn install_setup_fixture(root: &std::path::Path) {
         let providers = root.join("providers");
-        let registry = Registry::new(providers.clone()).unwrap();
         let release = providers.join("fixture/1.0.0");
         fs::create_dir_all(&release).unwrap();
         let manifest = ProviderManifest {
@@ -658,6 +654,117 @@ done
             "registry":"registry-fixture", "pin":{"name":"fixture","version":"1.0.0","sha256":digest},
             "archive_sha256":"a".repeat(64)
         }).to_string()).unwrap();
+    }
+
+    #[cfg(feature = "postgres-tests")]
+    #[sqlx::test(migrations = false)]
+    async fn postgres_host_reopens_bound_machines(pool: sqlx::PgPool) {
+        use tokio::sync::oneshot;
+
+        let deployment = tempfile::tempdir().unwrap();
+        let root = deployment.path().canonicalize().unwrap();
+        install_setup_fixture(&root);
+        let mut url = reqwest::Url::parse(&std::env::var("DATABASE_URL").unwrap()).unwrap();
+        url.set_path(pool.connect_options().get_database().unwrap());
+        fs::write(root.join("database-url"), url.as_str()).unwrap();
+        let credential = json!({"TOKEN":"account-a-v1"});
+        fs::write(root.join("credential"), credential.to_string()).unwrap();
+        let config = root.join("auth.toml");
+        fs::write(
+            &config,
+            format!(
+                r#"origin = "https://workspace.example"
+database_url_file = "{0}/database-url"
+[postgres_sandboxes]
+default_image = "runner"
+[postgres_sandboxes.providers.fixture]
+credential_file = "{0}/credential"
+[postgres_sandboxes.providers.fixture.options]
+state_directory = "{0}/provider-state/fixture"
+"#,
+                root.display()
+            ),
+        )
+        .unwrap();
+        let client = reqwest::Client::new();
+        let create =
+            json!({"provider":"fixture","secret_binding":"alpha","idempotency_key":Uuid::new_v4()});
+        for boot in 0..2 {
+            let host = tempfile::tempdir().unwrap();
+            let options = crate::Options {
+                bind: "127.0.0.1:0".parse().unwrap(),
+                ui_bind: "127.0.0.1:0".parse().unwrap(),
+                directory: host.path().to_owned(),
+                provider_directory: root.join("providers"),
+                configuration: None,
+                ttl_seconds: 300,
+                network: None,
+            };
+            let (ready, started) = oneshot::channel();
+            let server = tokio::spawn(crate::serve(options, Some(config.clone()), move || {
+                ready.send(()).unwrap();
+                Ok(())
+            }));
+            if started.await.is_err() {
+                panic!("startup failed: {:?}", server.await);
+            }
+            let info = crate::connection(host.path()).unwrap();
+            let request = |method, path: &str| {
+                client
+                    .request(method, format!("{}{path}", info.url))
+                    .bearer_auth(&info.token)
+            };
+            let setup = "/v1/providers/fixture/configure";
+            if boot == 0 {
+                for (token, expected) in [("different", 400), ("account-a-v1", 200)] {
+                    let response = request(reqwest::Method::PUT, setup)
+                        .json(&json!({"credential":{"TOKEN":token}}))
+                        .send()
+                        .await
+                        .unwrap();
+                    assert_eq!(response.status().as_u16(), expected);
+                }
+            }
+            request(reqwest::Method::POST, "/v1/providers/fixture/verify")
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap();
+            let record: serde_json::Value = request(reqwest::Method::POST, "/v1/sandboxes")
+                .json(&create)
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(record["id"], create["idempotency_key"]);
+            assert_eq!(record["provider_id"], "account-a-sandbox-alpha");
+            assert_eq!(record["template"], "image:runner");
+            request(reqwest::Method::POST, "/shutdown")
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap();
+            server.await.unwrap().unwrap();
+        }
+        assert_eq!(
+            fs::read_to_string(root.join("setup-calls")).unwrap(),
+            "setup\nsetup\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn configuration_is_bound_to_account_and_survives_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let providers = root.join("providers");
+        let registry = Registry::new(providers.clone()).unwrap();
+        install_setup_fixture(root);
         let database = Database::open(&root.join("local.sqlite")).await.unwrap();
         database.bootstrap(&registry).await.unwrap();
         let build_router =
