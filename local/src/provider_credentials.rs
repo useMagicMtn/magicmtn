@@ -716,6 +716,12 @@ state_directory = "{0}/provider-state/fixture"
             };
             let setup = "/v1/providers/fixture/configure";
             if boot == 0 {
+                let malformed = request(reqwest::Method::PUT, setup)
+                    .json(&json!({"credential":{"TOKEN":"account-a-v1"}, "unexpected":true}))
+                    .send()
+                    .await
+                    .unwrap();
+                assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
                 for (token, expected) in [("different", 400), ("account-a-v1", 200)] {
                     let response = request(reqwest::Method::PUT, setup)
                         .json(&json!({"credential":{"TOKEN":token}}))

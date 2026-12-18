@@ -3,8 +3,7 @@ use super::{Host, Settings, WorkspacePolicy};
 use crate::{authenticate, save_connection, LocalPolicy, Options, ServiceState, Store};
 use anyhow::{ensure, Context, Result};
 use axum::{
-    body::Bytes,
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{rejection::JsonRejection, DefaultBodyLimit, Path, State},
     http::StatusCode,
     middleware,
     routing::{get, post, put},
@@ -144,14 +143,14 @@ struct Operator {
 async fn setup(
     State(operator): State<Arc<Operator>>,
     Path(name): Path<String>,
-    body: Bytes,
+    input: Result<Json<SetupRequest>, JsonRejection>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, &'static str)> {
     let provider = operator
         .providers
         .get(&name)
         .ok_or((StatusCode::NOT_FOUND, "unknown configured provider"))?;
-    let request: SetupRequest = serde_json::from_slice(&body)
-        .map_err(|_| (StatusCode::BAD_REQUEST, "invalid provider setup request"))?;
+    let Json(request) =
+        input.map_err(|_| (StatusCode::BAD_REQUEST, "invalid provider setup request"))?;
     let _guard = operator.writes.lock().await;
     configure(
         &operator.pool,
