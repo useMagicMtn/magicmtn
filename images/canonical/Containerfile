@@ -37,7 +37,6 @@ LABEL org.opencontainers.image.source="https://github.com/UseMagicMtn/magicmtn" 
       org.opencontainers.image.title="MagicMtn canonical sandbox" \
       org.opencontainers.image.description="Alpine sandbox with Python, Pi, Codex, Claude Code, OpenCode, Jujutsu, and GitHub CLI" \
       org.opencontainers.image.version="0.1.0"
-# Existing provider commands use /workspace as their guest working directory.
 # Alpine's Node links to the system OpenSSL and picks up apk security updates.
 RUN apk upgrade --no-cache \
     && apk add --no-cache bash ca-certificates curl fd git github-cli icu-data-full jq jujutsu nodejs postgresql18 postgresql18-client python3 py3-pip ripgrep tini \
@@ -45,7 +44,6 @@ RUN apk upgrade --no-cache \
     && addgroup -g 10001 sandbox \
     && adduser -D -u 10001 -G sandbox -s /bin/bash sandbox \
     && mkdir -p /computer /opt/venv \
-    && ln -s /computer /workspace \
     && python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir httpx==0.29.0 beautifulsoup4==4.15.0 \
     && chown -R sandbox:sandbox /computer /opt/venv

@@ -18,6 +18,7 @@ pub enum Commands {
     Call { name: String },
 }
 
+const DEFAULT_CWD: &str = "/computer";
 const FILE_LIMIT: usize = 16 * 1024;
 const MESSAGE_LIMIT: u64 = 1024 * 1024;
 
@@ -39,7 +40,7 @@ fn tools(local: bool) -> Value {
         tool("sandbox_list", "List MagicMtn sandboxes. No files or credentials are copied locally.", json!({}), &[], true, false),
         tool("sandbox_create", "Create a managed sandbox using MagicMtn Canonical and automatic placement. Keep the ID. On uncertainty, inspect that ID instead of creating a replacement.", json!({"idempotency_key":{"type":"string","format":"uuid","description":"Reuse the same UUID when retrying one creation intent; omitted generates a new intent"}}), &[], false, false),
         tool("sandbox_show", "Inspect a sandbox's state and lifetime.", json!({"id":id}), &["id"], true, false),
-        tool("sandbox_exec", "Run a shell command remotely in the sandbox. Each call starts a fresh shell. Inspect exit_code, timed_out and truncated. Never blindly retry a mutating command after a timeout or transport failure.", json!({"id":id,"command":{"type":"string"},"cwd":{"type":"string","description":"Absolute path inside the sandbox. Omit to start in the sandbox root directory."},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000,"default":30000}}), &["id","command"], false, true),
+        tool("sandbox_exec", "Run a shell command remotely in the sandbox. Each call starts a fresh shell. Inspect exit_code, timed_out and truncated. Never blindly retry a mutating command after a timeout or transport failure.", json!({"id":id,"command":{"type":"string"},"cwd":{"type":"string","description":"Absolute path inside the sandbox","default":DEFAULT_CWD},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000,"default":30000}}), &["id","command"], false, true),
         tool("sandbox_read_file", "Read a UTF-8 file inside the sandbox (maximum 16 KiB).", json!({"id":id,"path":path}), &["id","path"], true, false),
         tool("sandbox_write_file", "Write UTF-8 text inside the sandbox (maximum 16 KiB), replacing the file. Parent directories must exist. Does not read any local file.", json!({"id":id,"path":path,"content":{"type":"string"}}), &["id","path","content"], false, true),
         tool("sandbox_terminate", "Delete a sandbox and its files. Only use when the user authorizes deletion.", json!({"id":id}), &["id"], false, true)
@@ -53,8 +54,6 @@ fn tools(local: bool) -> Value {
         let create = &mut definitions[1];
         create["description"] = json!("Create a sandbox on the local MagicMtn server. Keep its ID and inspect that ID after uncertain results before retrying. Pi and its model credentials stay on your computer.");
         create["inputSchema"]["properties"]["image"] = json!({"type":"string", "description":"Prepared image catalog name, or explicit OCI reference; defaults to canonical"});
-        definitions[3]["inputSchema"]["properties"]["cwd"] = json!({"type":"string","default":"/"});
-        let create = &mut definitions[1];
         create["inputSchema"]["properties"]["provider"] =
             json!({"type":"string", "description":"Installed sandbox provider"});
     }
@@ -196,7 +195,7 @@ fn execution(name: &str, args: &Value) -> Result<Value> {
             let cwd = args
                 .get("cwd")
                 .and_then(Value::as_str)
-                .unwrap_or("/workspace");
+                .unwrap_or(DEFAULT_CWD);
             ensure!(cwd.starts_with('/'), "cwd must be absolute");
             let timeout = args
                 .get("timeout_ms")
@@ -232,7 +231,7 @@ fn local_execution(name: &str, args: &Value) -> Result<Value> {
     // Reuse the same bounds and argument validation as the Cloud tools.
     let mut validated = args.clone();
     if name == "sandbox_exec" && validated.get("cwd").is_none() {
-        validated["cwd"] = json!("/");
+        validated["cwd"] = json!(DEFAULT_CWD);
     }
     execution(name, &validated)?;
     let (script, arguments) = match name {
@@ -473,6 +472,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
+        assert_eq!(payload["argv"][0], "/computer");
         assert_eq!(payload["argv"][1], "exit 7");
         server.abort();
     }
@@ -532,7 +532,12 @@ mod tests {
         assert_eq!(std::fs::read(&path)?, content.as_bytes());
         let read = local_execution("sandbox_read_file", &json!({"path":path}))?;
         assert_eq!(invoke(&read).stdout, content.as_bytes());
-        let execute = local_execution("sandbox_exec", &json!({"command":"printf local-tools"}))?;
+        let default = local_execution("sandbox_exec", &json!({"command":"pwd"}))?;
+        assert_eq!(default["args"][3], "/computer");
+        let execute = local_execution(
+            "sandbox_exec",
+            &json!({"command":"printf local-tools","cwd":directory.path()}),
+        )?;
         assert_eq!(invoke(&execute).stdout, b"local-tools");
         assert_eq!(
             tools(true)[1]["inputSchema"]["properties"]["image"]["type"],

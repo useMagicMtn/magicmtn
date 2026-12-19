@@ -12,7 +12,7 @@ for (const percent of [0, 75, 95]) {
       getContextUsage: () => ({ percent, contextWindow: 65536 }),
       sessionManager: {
         getLeafId: () => "leaf", getSessionId: () => "session", getEntries: () => [],
-        getCwd: () => "/workspace", getSessionName: () => undefined,
+        getCwd: () => "/computer", getSessionName: () => undefined,
       },
       ui: { setStatus() {}, setFooter(value) { factory = value; } },
     };

@@ -40,7 +40,7 @@ function fixture(t, { mode = "tui", sandbox = true, rows = 40, initialText = "",
   tui.setFocus({ handleInput(data) { input.push(data); editor.handleInput(data); } });
   let subscriptions = 0;
   let footerFactory;
-  const ctx = { mode, cwd: "/workspace", sessionManager: { getBranch: () => entries }, ui: {
+  const ctx = { mode, cwd: "/computer", sessionManager: { getBranch: () => entries }, ui: {
     theme,
     getEditorComponent() { return editorFactory; },
     setEditorComponent(factory) {
@@ -69,7 +69,7 @@ function fixture(t, { mode = "tui", sandbox = true, rows = 40, initialText = "",
   } };
   const header = { render: () => [...Array(headerRows - 2).fill("Pi startup"), "[Extensions]", "  magicmtn-mcp, magicmtn-workspace"], invalidate() {} };
   const inputEditor = { render: (width) => editor.render(width), invalidate() {} };
-  const footer = { render: () => ["/workspace", "0.0%/33k", "MagicMtn · computer d215125b"], invalidate() {} };
+  const footer = { render: () => ["/computer", "0.0%/33k", "MagicMtn · computer d215125b"], invalidate() {} };
   if (nested) {
     tui.addChild(new VStack([new ScrollView(header), new VStack([widgetContainer, inputEditor, footer])]));
   } else {

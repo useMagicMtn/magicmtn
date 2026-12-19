@@ -49,7 +49,7 @@ magic --local computer new --image my-dev --provider modal
 
 The source tag is resolved once to immutable platform manifests. Preparation imports and validates the selected platform on the provider, saves its artifact ID locally, and reuses it on repeated calls. Prepared records are scoped to the connection, configuration generation, provider binary, platform, and digest. Canonical is refreshed when the local server starts with a new bundled release; existing sandbox records keep their launch image and provider configuration.
 
-Custom images provide Python, Pi, `/bin/sh`, an executable `/usr/local/bin/magicmtn-sandbox-agent`, and a `sandbox` user with UID and GID 10001 that can write to `/workspace`. Build your image independently using [runtime/install.sh](../runtime/install.sh); editing or extending Canonical is optional. A preparation failure leaves the image unavailable for named-image launches.
+Custom images provide Python, Pi, `/bin/sh`, an executable `/usr/local/bin/magicmtn-sandbox-agent`, and a `sandbox` user with UID and GID 10001 that can write to `/computer`. Build your image independently using [runtime/install.sh](../runtime/install.sh); editing or extending Canonical is optional. A preparation failure leaves the image unavailable for named-image launches.
 
 `magic --local images list` shows the registered image catalog and preparation status per provider. `magic images list` shows enabled images in your Cloud workspace. Legacy providers that use preconfigured VM root filesystems or snapshots continue to accept explicit image references through their existing launch interface.
 

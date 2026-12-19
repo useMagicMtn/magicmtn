@@ -62,8 +62,9 @@ def main():
     smoke = r'''
 test "$(id -u)" = 10001
 test "$PWD" = /computer
-test "$(readlink /workspace)" = /computer
-test "$(cd /workspace && pwd -P)" = /computer
+test "$(pwd -P)" = /computer
+test ! -e /workspace
+test ! -L /workspace
 test -w "$HOME"
 python -c 'import ssl, sqlite3, venv; print("Python", __import__("sys").version.split()[0])'
 python -m pip --version
@@ -132,7 +133,7 @@ grep -q -- '--mode' /tmp/pi-help.txt
 git init --quiet smoke-repo
 printf 'sandbox smoke test\n' > smoke-repo/test.txt
 rg 'sandbox smoke test' smoke-repo
-test -f /workspace/smoke-repo/test.txt
+test -f /computer/smoke-repo/test.txt
 python -m venv project-venv
 project-venv/bin/python -c 'print("Project virtualenv works")'
 '''
@@ -182,7 +183,7 @@ grep -q 'smoke:.*Connected' /tmp/claude-mcp-smoke.txt
         run("podman", "run", *platform_options, "--detach", "--name", name, "--network", "none", args.tag,
             stdout=subprocess.DEVNULL)
         run("podman", "exec", name, "pi", "--version")
-        run("podman", "exec", "--workdir", "/workspace", name, "sh", "-ec", 'test "$(pwd -P)" = /computer && test -w .')
+        run("podman", "exec", name, "sh", "-ec", 'test "$(pwd -P)" = /computer && test -w .')
         run("podman", "stop", "--time", "3", name, stdout=subprocess.DEVNULL)
         stopped = json.loads(subprocess.check_output(["podman", "inspect", name]))[0]
         assert stopped["State"]["ExitCode"] != 137, "sandbox needed SIGKILL to stop"

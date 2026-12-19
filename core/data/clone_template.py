@@ -9,7 +9,7 @@ import sys
 import urllib.parse
 
 
-def apply(config, run=subprocess.run, workspace=pathlib.Path('/workspace')):
+def apply(config, run=subprocess.run, workspace=pathlib.Path('/computer')):
     origin = config['origin'].rstrip('/')
     parsed = urllib.parse.urlsplit(origin)
     if (parsed.scheme not in ('http', 'https') or not parsed.hostname
