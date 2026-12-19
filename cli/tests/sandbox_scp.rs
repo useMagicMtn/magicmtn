@@ -15,7 +15,7 @@ use std::sync::Arc;
 const SANDBOX: &str = "11111111-1111-4111-8111-111111111111";
 
 #[test]
-fn destination_respects_image_workdir_and_workspace_fallback() {
+fn destination_respects_image_workdir_and_computer_fallback() {
     let output = Command::new("python3")
         .args([
             "-c",
@@ -25,21 +25,17 @@ from pathlib import Path
 from unittest.mock import patch
 namespace = {"__name__": "sandbox_scp_test"}
 exec(sys.argv[1], namespace)
-for cwd, workspace_target, expected in [
-    ("/computer", "/computer", "/computer"),
-    ("/", "/computer", "/computer"),
-    ("/home/agent", "/computer", "/computer"),
-    ("/workspace", "/workspace", "/workspace"),
-    ("/app", "/workspace", "/app"),
-    ("/", "/workspace", "/workspace"),
-    ("/home/agent", "/workspace", "/workspace"),
-    ("/home/agent", None, "/home/agent"),
-    ("/", None, "/"),
+for cwd, has_computer, expected in [
+    ("/computer", True, "/computer"),
+    ("/app", True, "/app"),
+    ("/", True, "/computer"),
+    ("/home/agent", True, "/computer"),
+    ("/home/agent", False, "/home/agent"),
+    ("/", False, "/"),
 ]:
     with patch.object(Path, "cwd", return_value=Path(cwd)), \
          patch.object(Path, "home", return_value=Path("/home/agent")), \
-         patch.object(Path, "is_dir", return_value=workspace_target is not None), \
-         patch.object(Path, "resolve", return_value=Path(workspace_target or cwd)):
+         patch.object(Path, "is_dir", lambda path: has_computer and path == Path("/computer")):
         assert namespace["default_directory"]() == Path(expected)
 "#,
             include_str!("../src/sandbox_scp.py"),

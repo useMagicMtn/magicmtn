@@ -99,7 +99,7 @@ console.log(JSON.stringify(result));`;
   const { default: extension } = await import(pathToFileURL(index));
   extension(pi);
   const ctx = {
-    sessionManager: { getEntries: () => [], getLeafId: () => "leaf", getSessionId: () => "session", getCwd: () => "/workspace", getSessionName() {} },
+    sessionManager: { getEntries: () => [], getLeafId: () => "leaf", getSessionId: () => "session", getCwd: () => "/computer", getSessionName() {} },
     getContextUsage: () => ({ percent: 4.7, contextWindow: 65536 }),
     mode: "tui", async waitForIdle() {},
     model: undefined,
@@ -368,7 +368,7 @@ test("VM footer names its computer and follows inference model changes", (t) => 
   const handlers = new Map();
   workspaceStatus({ on(event, handler) { handlers.set(event, handler); } });
   let footer;
-  const ctx = { sessionManager: { getEntries: () => [], getLeafId: () => "leaf", getSessionId: () => "session", getCwd: () => "/workspace", getSessionName() {} }, getContextUsage: () => undefined, model: { id: model.id, name: "GLM 5.3 Flash", provider: "magicmtn" }, ui: { setStatus() {}, setFooter(factory) { footer = factory; } } };
+  const ctx = { sessionManager: { getEntries: () => [], getLeafId: () => "leaf", getSessionId: () => "session", getCwd: () => "/computer", getSessionName() {} }, getContextUsage: () => undefined, model: { id: model.id, name: "GLM 5.3 Flash", provider: "magicmtn" }, ui: { setStatus() {}, setFooter(factory) { footer = factory; } } };
   const render = () => footer({ requestRender() {} }, { fg: (_color, text) => text }, { onBranchChange: () => () => {}, getGitBranch: () => null, getExtensionStatuses: () => new Map() }).render(160).join("\n");
   handlers.get("session_start")({}, ctx);
   assert.match(render(), /MagicMtn · computer d215125b · GLM 5.3 Flash \(Fireworks\)/);

@@ -34,7 +34,7 @@ test -r /dev/kvm && test -w /dev/kvm
 
 Firecracker needs a kernel and disk image. Prepare the following on the host:
 
-1. A compatible Linux kernel and an ext4 root filesystem containing the selected MagicMtn Canonical image's software, SSH server, `timeout`, and `/workspace`.
+1. A compatible Linux kernel and an ext4 root filesystem containing the selected MagicMtn Canonical image's software, SSH server, `timeout`, and `/computer`.
 2. Guest SSH authentication, with the host key pinned in a dedicated `known_hosts` file. Keep the private key on the host.
 3. A TAP interface and guest address for each concurrent sandbox, plus routing, outbound NAT, and DNS. Follow Firecracker's networking guidance for your distribution.
 

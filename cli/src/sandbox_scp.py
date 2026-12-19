@@ -9,9 +9,9 @@ import tempfile
 
 def default_directory():
     directory = Path.cwd()
-    workspace = Path("/workspace")
-    if directory in (Path("/"), Path.home()) and workspace.is_dir():
-        directory = workspace.resolve()
+    computer = Path("/computer")
+    if directory in (Path("/"), Path.home()) and computer.is_dir():
+        return computer
     return directory
 
 

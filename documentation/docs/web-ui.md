@@ -24,7 +24,7 @@ To use the CLI from your workstation, [approve a separate CLI session](./open-so
 
 ## Templates
 
-On a shared workspace, only administrators can save template changes. Open **Templates** to edit the `default` template. Add public GitHub repositories as `owner/repo` in the TOML editor and select **Save template**. MagicMtn clones those repositories into `/workspace` inside new computers.
+On a shared workspace, only administrators can save template changes. Open **Templates** to edit the `default` template. Add public GitHub repositories as `owner/repo` in the TOML editor and select **Save template**. MagicMtn clones those repositories into `/computer` inside new computers.
 
 The template supports up to ten repositories and an optional description of up to 160 characters. Use repository names with distinct directory names. Changes apply to computers you create after saving.
 

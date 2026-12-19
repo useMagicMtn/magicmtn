@@ -68,7 +68,7 @@ class PiHarness:
                 "version": 3,
                 "id": self.id,
                 "timestamp": timestamp,
-                "cwd": os.path.realpath(self.config.get("workspace", "/workspace")),
+                "cwd": os.path.realpath(self.config.get("workspace", "/computer")),
             })
         return ["pi", "--session", str(session_file), "--approve", "--provider", "magicmtn", "--model", self.config["model"]["id"]]
 

@@ -26,7 +26,7 @@ If you previously signed in to hosted MagicMtn, run `magic logout`. Start the lo
 magic server start
 ```
 
-The server creates `~/.config/magicmtn/local/magicmtn.sqlite3` automatically and listens on `127.0.0.1:1924`. Run `magic login` in another terminal to view computers, images and their preparation status, and installed providers. In Templates, save public GitHub repositories as `owner/repo` to clone them into `/workspace` on new computers. Open the MCP Catalog to search services and find connection details for your MCP client. Each sign-in link works once within 60 seconds. Browser sessions last seven days across restarts. Run `magic logout` while the server is running to revoke all dashboard sessions and outstanding links. Keep this terminal open. No database service or separate SQLite installation is required.
+The server creates `~/.config/magicmtn/local/magicmtn.sqlite3` automatically and listens on `127.0.0.1:1924`. Run `magic login` in another terminal to view computers, images and their preparation status, and installed providers. In Templates, save public GitHub repositories as `owner/repo` to clone them into `/computer` on new computers. Open the MCP Catalog to search services and find connection details for your MCP client. Each sign-in link works once within 60 seconds. Browser sessions last seven days across restarts. Run `magic logout` while the server is running to revoke all dashboard sessions and outstanding links. Keep this terminal open. No database service or separate SQLite installation is required.
 
 To view the dashboard on an internal server, run `ssh -N -L 1900:127.0.0.1:1900 user@server` from your workstation, then run `magic login` on the server and open the printed link on your workstation.
 
@@ -61,7 +61,7 @@ magic images prepare my-dev --provider apple-container
 magic computer new --image my-dev
 ```
 
-Registration resolves the tag to immutable platform digests. Reusing a name with different contents is rejected; choose a new name for another image version. The image must be readable from its registry and contain Python, Pi, the executable MagicMtn sandbox runtime at `/usr/local/bin/magicmtn-sandbox-agent`, and a writable `/workspace` for the `sandbox` user with UID and GID 10001. Preparation validates these requirements without modifying your image. Images can be built independently using the [sandbox runtime installer](../runtime/install.sh).
+Registration resolves the tag to immutable platform digests. Reusing a name with different contents is rejected; choose a new name for another image version. The image must be readable from its registry and contain Python, Pi, the executable MagicMtn sandbox runtime at `/usr/local/bin/magicmtn-sandbox-agent`, and a writable `/computer` for the `sandbox` user with UID and GID 10001. Preparation validates these requirements without modifying your image. Images can be built independently using the [sandbox runtime installer](../runtime/install.sh).
 
 For a configured Modal provider, use `--provider modal` with the same `images prepare` command, then `magic computer new --image my-dev --provider modal`. Modal selects the image's AMD64 manifest and saves its imported image ID locally. Provider mappings and credentials stay with your local deployment.
 
