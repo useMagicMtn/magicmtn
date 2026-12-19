@@ -1,6 +1,6 @@
 # Release MagicMtn Canonical
 
-Canonical is built from `images/canonical/Containerfile` and published to the public OCI repository `ghcr.io/usemagicmtn/canonical`. It includes the sandbox runtime and pinned Pi, Codex, and OpenCode installations.
+Canonical is built from `images/canonical/Containerfile` and published to the public OCI repository `ghcr.io/usemagicmtn/canonical`. It includes pinned Pi, Codex, Claude Code, and OpenCode installations and the [MagicMtn sandbox runtime](../runtime/README.md).
 
 ## Release with the CLI
 
