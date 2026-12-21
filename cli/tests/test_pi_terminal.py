@@ -26,18 +26,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if self.headers.get("Authorization") != "Bearer test-cli-session":
+        token = "attachment" if self.path == "/gateway" else "test-cli-session"
+        if self.headers.get("Authorization") != f"Bearer {token}":
             self.send_error(401)
             return
         self.server.paths.append(self.path)
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path.endswith("/terminal"):
             response = {"client_id": "a748c687-ddb5-44d2-a0b8-330a67aff13a", "cursor": 0}
+            if self.server.scenario:
+                response["poll_url"] = f"http://127.0.0.1:{self.server.server_port}/gateway"
+                if self.server.scenario == "insecure":
+                    response["poll_url"] = "http://example.test/gateway"
+                if self.server.scenario == "userinfo":
+                    response["poll_url"] = "https://user@example.test/gateway"
+                if self.server.scenario != "incomplete":
+                    response["token"] = "attachment"
         else:
             self.server.frames.append(body)
+            if self.server.scenario == "denied":
+                self.send_error(403)
+                return
+            if self.server.scenario == "retry" and len(self.server.frames) == 1:
+                self.send_error(429)
+                return
             self.server.received.extend(base64.b64decode(body["input"]))
             data = b"remote terminal ready\r\n" if body["cursor"] == 0 else b""
             response = {"output": base64.b64encode(data).decode(), "cursor": body["cursor"] + len(data), "lost": False, "exit_code": None}
+            if self.server.scenario:
+                response.update(lost=True, exit_code=7 if self.server.scenario == "failed" else 0)
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -52,10 +69,23 @@ class TerminalTest(unittest.TestCase):
     def test_sandbox_ssh_input_resize_detach_and_restore(self):
         self.run_terminal(["computer", "ssh", "2240676a"], "/v1/sandboxes/2240676a")
 
-    def run_terminal(self, command, expected_path):
+    def test_gateway_retries_and_remote_exits_restore_terminal_settings(self):
+        for scenario, message in [
+            ("retry", b"no longer buffered"),
+            ("failed", b"remote terminal exited with status 7"),
+            ("denied", b"terminal disconnected"),
+            ("incomplete", b"incomplete gateway attachment"),
+            ("insecure", b"gateway attachment requires HTTPS"),
+            ("userinfo", b"invalid gateway URL"),
+        ]:
+            with self.subTest(scenario=scenario):
+                self.run_terminal(["computer", "ssh", "2240676a"], "/v1/sandboxes/2240676a", scenario, message)
+
+    def run_terminal(self, command, expected_path, scenario=None, message=None):
         binary = str(pathlib.Path(os.environ["MAGICMTN_TEST_MAGIC"]).resolve())
         with tempfile.TemporaryDirectory() as root:
             server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            server.scenario = scenario
             server.frames = []
             server.paths = []
             server.received = bytearray()
@@ -79,7 +109,7 @@ class TerminalTest(unittest.TestCase):
                     ready, _, _ = select.select([master], [], [], 0.1)
                     if ready:
                         output.extend(os.read(master, 8192))
-                    if b"remote terminal ready" in output and not sent:
+                    if not scenario and b"remote terminal ready" in output and not sent:
                         os.write(master, "typed 雪\r".encode())
                         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 100, 0, 0))
                         sent = True
@@ -87,6 +117,17 @@ class TerminalTest(unittest.TestCase):
                         # Modern Kitty encoding, not just a legacy control byte.
                         os.write(master, b"\x1b[93;5u")
                         detached = True
+                if scenario:
+                    process.wait(timeout=2)
+                    while select.select([master], [], [], 0)[0]:
+                        output.extend(os.read(master, 8192))
+                    self.assertEqual(process.returncode == 0, scenario == "retry", output)
+                    self.assertIn(message, output)
+                    self.assertEqual(termios.tcgetattr(slave), previous)
+                    if scenario == "retry":
+                        self.assertEqual(server.paths, [expected_path + "/terminal", "/gateway", "/gateway"])
+                        self.assertEqual(server.frames[0], server.frames[1])
+                    return
                 self.assertEqual(process.wait(timeout=2), 0, output.decode(errors="replace"))
                 self.assertEqual(set(server.paths), {expected_path + "/terminal", expected_path + "/terminal/poll"})
                 self.assertTrue(sent and detached)

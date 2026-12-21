@@ -61,6 +61,19 @@ class ShellSetupTest(unittest.TestCase):
                 self.assertIn("Shell setup skipped", self.run_setup(shell, b"n\n"))
                 self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_unknown_shell_and_relative_install_directory_leave_profiles_untouched(self):
+        # Without a readable process tree, shell selection falls back to SHELL.
+        env = dict(self.env, PATH=str(self.home), SHELL="/bin/unknown")
+        command = [self.binary, "--server-url", "http://127.0.0.1:1", "completion"]
+        result = subprocess.run(command, env=env, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Shell completions skipped", result.stderr)
+        result = subprocess.run([*command, "zsh", "--yes", "--path", "relative"],
+                                env=env, text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("absolute directory", result.stderr)
+        self.assertEqual(list(self.home.iterdir()), [])
+
     def test_no_terminal_skips_configuration(self):
         result = subprocess.run([self.binary, "--server-url", "http://127.0.0.1:1", "completion", "zsh", "--path", str(self.bin_dir)],
                                 env=self.env, stdin=subprocess.DEVNULL, capture_output=True,

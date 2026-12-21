@@ -85,12 +85,38 @@ class ProviderRegistryTest(unittest.TestCase):
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
+                    def rejected(reason, settings=env, args=command):
+                        result = subprocess.run(args, env=settings, text=True, capture_output=True, timeout=20)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(reason, result.stderr)
+                        self.assertFalse(receipt.exists())
+
+                    without_origin = env.copy()
+                    del without_origin["MAGICMTN_PROVIDER_REGISTRY_URL"]
+                    rejected("set MAGICMTN_PROVIDER_REGISTRY_URL", without_origin)
+                    rejected("valid provider names", args=[*command[:-1], "invalid/name"])
+                    index = root / "site/team/index.json"
+                    original_index = index.read_text()
+                    index.write_bytes(b" " * (1024 * 1024 + 1))
+                    rejected("Registry response is too large")
+                    for field, value, reason in [
+                        ("version", "..", "invalid Registry version"),
+                        ("version", "2.0.0", "downloading provider internal"),
+                        ("description", "", "missing Registry description"),
+                        ("sha256", "invalid", "invalid Registry checksum"),
+                        ("executable_sha256", "0" * 64, "does not match its Registry identity"),
+                    ]:
+                        with self.subTest(field=field, value=value):
+                            document = json.loads(original_index)
+                            provider = document["providers"][0]
+                            entry = provider if field in provider else next(iter(provider["platforms"].values()))
+                            entry[field] = value
+                            index.write_text(json.dumps(document))
+                            rejected(reason)
+                    index.write_text(original_index)
                     original = archive.read_bytes()
                     archive.write_bytes(original + b"unexpected bytes")
-                    result = subprocess.run(command, env=env, text=True, capture_output=True, timeout=20)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("SHA-256", result.stderr)
-                    self.assertFalse(receipt.exists())
+                    rejected("SHA-256")
                     archive.write_bytes(original)
                     result = subprocess.run(command, env=env, text=True, capture_output=True, timeout=20)
                     self.assertEqual(result.returncode, 0, result.stderr)

@@ -632,6 +632,9 @@ mod tests {
         credentials.remove(&server)?;
         credentials.remove(&server)?;
         assert_eq!(credentials.load(&server)?, None);
+        fs::create_dir_all(credentials.path(&server))?;
+        assert!(credentials.load(&server).is_err());
+        assert!(credentials.remove(&server).is_err());
         Ok(())
     }
 
@@ -718,6 +721,40 @@ mod tests {
             .to_string()
             .contains("magic login"));
         server.abort();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn browser_handoff_rejects_foreign_origins_and_missing_approval() -> Result<()> {
+        for origin in ["file:///tmp", "https://dashboard.example.test"] {
+            let app=Router::new()
+                .route("/auth/config",get(move||async move {Json(json!({"origin":origin}))}))
+                .route("/auth/desktop/start",post(||async{Json(json!({"id":"request","secret":"ticket","url":"https://other.example.test/login"}))}))
+                .route("/auth/desktop/poll",post(||async{Json(json!({}))}));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+            let api = Api::new(&format!("http://{}", listener.local_addr()?))?;
+            let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            let error = start(&api, "cli").await.unwrap_err();
+            assert!(
+                error.to_string().contains(if origin.starts_with("file") {
+                    "invalid authentication origin"
+                } else {
+                    "invalid browser sign-in URL"
+                }),
+                "{error}"
+            );
+            let handoff = json!({"id":"request","secret":"ticket"});
+            let error = wait_for_approval(&api, origin, &handoff, Duration::from_secs(2))
+                .await
+                .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("invalid authentication approval"),
+                "{error}"
+            );
+            task.abort();
+        }
         Ok(())
     }
 }

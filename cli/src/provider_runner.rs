@@ -184,7 +184,12 @@ pub(crate) async fn run(args: Args) -> Result<!> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{extract::State, http::HeaderMap, routing::post, Json, Router};
+    use axum::{
+        extract::State,
+        http::{HeaderMap, StatusCode},
+        routing::post,
+        Json, Router,
+    };
     use sha2::{Digest, Sha256};
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
@@ -219,12 +224,24 @@ mod tests {
                 assert_eq!(claim["egress"],true);
                 assert_eq!(headers["authorization"],"Bearer fixture-runner");
                 let index=s.claims.fetch_add(1,Ordering::SeqCst);
+                if index == 0 { return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({}))); }
+                if index == 1 { return (StatusCode::OK, Json(json!({"job":null}))); }
                 let mut job=json!({"id":"job","lease_token":"lease","binding":{"pin":s.pin,"configuration":{},"connection_id":"fixture"},"operation":{"name":"describe"}});
-                if index==1 {job["binding"]["pin"]["sha256"]=json!("0".repeat(64));}
-                if index>=2 {job.as_object_mut().unwrap().remove("id");}
-                Json(json!({"job":job}))
+                if index==3 {job["binding"]["pin"]["sha256"]=json!("0".repeat(64));}
+                if index>=4 {job.as_object_mut().unwrap().remove("id");}
+                (StatusCode::OK, Json(json!({"job":job})))
             }))
-            .route("/v1/provider-runner/jobs/job/result",post(|State(s):State<Fixture>,Json(value):Json<Value>|async move {s.results.lock().unwrap().push(value);Json(json!({"ok":true}))})).with_state(state.clone());
+            .route("/v1/provider-runner/jobs/job/result",post(|State(s):State<Fixture>,Json(value):Json<Value>|async move {
+                let mut results = s.results.lock().unwrap();
+                results.push(value);
+                // A transient delivery failure retries the same result. A stale lease is final.
+                let status = match results.len() {
+                    1 => StatusCode::TOO_MANY_REQUESTS,
+                    2 => StatusCode::OK,
+                    _ => StatusCode::CONFLICT,
+                };
+                (status, Json(json!({"ok":status.is_success()})))
+            })).with_state(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let address = listener.local_addr()?;
         let server = tokio::spawn(async move { axum::serve(listener, app).await });
@@ -240,7 +257,7 @@ mod tests {
         let _restore = Restore(std::env::var_os("MAGICMTN_PROVIDER_RUNNER_TOKEN"));
         std::env::set_var("MAGICMTN_PROVIDER_RUNNER_TOKEN", "fixture-runner");
         let error = tokio::time::timeout(
-            Duration::from_secs(10),
+            Duration::from_secs(20),
             run(Args {
                 server_url: format!("http://{address}"),
                 catalog,
@@ -250,10 +267,12 @@ mod tests {
         .unwrap_err();
         assert!(error.to_string().contains("job id missing"));
         let results = state.results.lock().unwrap();
-        assert_eq!(results.len(), 2);
+        assert_eq!(results.len(), 3);
+        assert_eq!(results[0], results[1]);
+        assert_eq!(state.claims.load(Ordering::SeqCst), 5);
         assert_eq!(results[0]["outcome"]["ok"]["kind"], "description");
         assert_eq!(
-            results[1]["outcome"]["error"]["message"],
+            results[2]["outcome"]["error"]["message"],
             "local provider operation failed; reconcile before retry"
         );
         server.abort();

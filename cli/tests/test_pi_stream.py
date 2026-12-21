@@ -40,7 +40,18 @@ class StreamTerminalTest(unittest.TestCase):
     def test_https_stream_negotiates_http1_with_http2_ingress(self):
         self.run_terminal(previous_client=True, https=True)
 
-    def run_terminal(self, previous_client, https=False):
+    def test_stream_retries_transient_errors_and_propagates_remote_status(self):
+        for scenario, message in [
+            ("rejected", b"terminal stream rejected: 403"),
+            ("denied", b"terminal disconnected: status 403"),
+            ("retry", b"no longer buffered"),
+            ("failed", b"remote pi exited with status 7"),
+            ("invalid", b"invalid terminal websocket message"),
+        ]:
+            with self.subTest(scenario=scenario):
+                self.run_terminal(False, scenario=scenario, message=message)
+
+    def run_terminal(self, previous_client, https=False, scenario=None, message=None):
         binary = str(pathlib.Path(os.environ["MAGICMTN_TEST_MAGIC"]).resolve())
         with tempfile.TemporaryDirectory() as home:
             state = {"seq": 0, "output": b"remote stream ready\r\n", "input": bytearray(),
@@ -58,6 +69,19 @@ class StreamTerminalTest(unittest.TestCase):
                     for text in connection:
                         frame = json.loads(text)
                         state["frames"].append(frame)
+                        if scenario:
+                            if scenario == "denied":
+                                connection.send(json.dumps({"error": 403}))
+                            elif scenario == "invalid":
+                                connection.send(b"binary")
+                            elif scenario == "retry" and state["connections"] == 1:
+                                connection.send(json.dumps({"error": 429}))
+                            else:
+                                connection.ping(b"alive")
+                                connection.send(json.dumps({"seq": 0, "relay_id": relay_id, "cursor": 0,
+                                                            "output": "", "lost": True,
+                                                            "exit_code": 7 if scenario == "failed" else 0}))
+                            return
                         if frame["client_id"] != state["relay_client"]:
                             connection.send(json.dumps({"error": 409}))
                             return
@@ -81,7 +105,17 @@ class StreamTerminalTest(unittest.TestCase):
                 except ConnectionClosed:
                     pass
 
-            ws = serve(handle, "127.0.0.1", 0)
+            attempts = []
+
+            def handshake(connection, request):
+                attempts.append(request.path)
+                if scenario == "rejected":
+                    return connection.respond(403, "Access denied")
+                if scenario == "retry" and len(attempts) == 1:
+                    return connection.respond(503, "Try again")
+                return None
+
+            ws = serve(handle, "127.0.0.1", 0, process_request=handshake)
             ws_thread = threading.Thread(target=ws.serve_forever)
             ws_thread.start()
             stream_url = f"http://127.0.0.1:{ws.socket.getsockname()[1]}/stream"
@@ -189,6 +223,16 @@ class StreamTerminalTest(unittest.TestCase):
                         os.write(master, b"\x1b[93;5u")
                         detached = True
                 self.assertIsNotNone(process.poll(), output.decode(errors="replace"))
+                if scenario:
+                    while select.select([master], [], [], 0)[0]:
+                        output.extend(os.read(master, 8192))
+                    self.assertEqual(process.returncode == 0, scenario == "retry", output)
+                    self.assertIn(message, output)
+                    self.assertEqual(len(attempts), 3 if scenario == "retry" else 1)
+                    if scenario == "rejected":
+                        self.assertFalse(state["frames"])
+                    self.assertEqual(termios.tcgetattr(slave), before)
+                    return
                 self.assertEqual(process.returncode, 0, output.decode(errors="replace"))
                 self.assertTrue(typed and detached, output.decode(errors="replace"))
                 self.assertEqual(state["input"], "typed 雪\r".encode())

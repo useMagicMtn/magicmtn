@@ -263,6 +263,62 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn release_metadata_requires_a_stable_version_and_complete_platform_set() -> Result<()> {
+        let trust = Trust::pinned()?;
+        assert!(!trust.public_key_pem.is_empty());
+        for invalid in ["1.0", "1.0.0-beta", "01.0.0", "1..0"] {
+            assert!(release::stable_version(invalid).is_err(), "{invalid}");
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs();
+        for (field, value, reason) in [
+            ("channel", json!("unknown"), "channel"),
+            ("release", json!("other/version"), "identifier"),
+            ("source_commit", json!("abc"), "source commit"),
+            ("platforms", json!({}), "checksums"),
+        ] {
+            let mut payload = manifest_payload(&sha256(b"binary"));
+            payload[field] = value;
+            let (trust, manifest) = release::sign_test_manifest(payload);
+            let error = release::verify(&manifest, &trust, now).err().unwrap();
+            assert!(error.to_string().contains(reason), "{error}");
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn bounded_download_rejects_missing_oversized_and_streamed_payloads() -> Result<()> {
+        let app = Router::new()
+            .route("/file", get(|| async { "large" }))
+            .route(
+                "/stream",
+                get(|| async {
+                    axum::body::Body::from_stream(futures_util::stream::iter([
+                        Ok::<_, std::io::Error>("12"),
+                        Ok("34"),
+                    ]))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let base = format!("http://{}", listener.local_addr()?);
+        let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = reqwest::Client::builder().no_proxy().build()?;
+        for (path, reason) in [
+            ("file", "too large"),
+            ("stream", "too large"),
+            ("missing", "downloading"),
+        ] {
+            let error = super::get(&client, &format!("{base}/{path}"), 3)
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains(reason), "{error}");
+        }
+        task.abort();
+        Ok(())
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn rejected_releases_preserve_the_installed_executable() -> Result<()> {
@@ -280,8 +336,12 @@ mod tests {
         let mut downgrade = manifest_payload(&sha256(b"expected binary"));
         downgrade["release"] = json!("1.0.0");
         let (downgrade_trust, downgrade) = release::sign_test_manifest(downgrade);
+        let mut preview = manifest_payload(&sha256(b"expected binary"));
+        preview["channel"] = json!("beta");
+        let (preview_trust, preview) = release::sign_test_manifest(preview);
         // A matching hash from an unsigned manifest or another signer cannot authorize execution.
         for (manifest, payload, trust, expected_error) in [
+            (preview, "expected binary", preview_trust, "stable release"),
             (valid, "wrong binary", trust.clone(), "SHA-256"),
             (wrong_key, "expected binary", trust.clone(), "signature"),
             (expired, "expected binary", expired_trust, "expired"),
