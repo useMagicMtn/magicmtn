@@ -587,6 +587,7 @@ done
                     SandboxOperation::Terminate,
                 ])
                 .with_egress();
+                capabilities.inference_tasks.push("chat".into());
                 capabilities.setup = Some(magicmtn_sdk::provider_setup::SetupSpec {
                     options: [
                         (
@@ -819,6 +820,32 @@ state_directory = "{0}/provider-state/fixture"
             )
         }
         let configure = "/v1/providers/fixture/credential";
+        for (method, path, body) in [
+            ("PUT", "/v1/providers/missing/credential", json!({})),
+            ("POST", "/v1/providers/missing/verify", json!({})),
+            ("POST", "/v1/providers/fixture/verify", json!({})),
+            (
+                "PUT",
+                "/v1/providers/fixture/configure",
+                json!({"unknown":true}),
+            ),
+            (
+                "PUT",
+                "/v1/providers/missing/configure",
+                json!({"credential":{}}),
+            ),
+            ("PUT", configure, json!({"TOKEN":"invalid"})),
+        ] {
+            assert_eq!(
+                request(&app, method, path, body, true).await.0,
+                StatusCode::BAD_REQUEST,
+                "{path}"
+            );
+        }
+        let pi = crate::pi::Service::new(database.clone(), registry.clone(), 60).router();
+        let (status, catalog) = request(&pi, "GET", "/v1/pi/catalog", json!(null), false).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(catalog["models"], json!([]));
         let create = json!({"provider":"fixture","template":"image:alpine:3.24.1","idempotency_key":Uuid::new_v4()});
         let first = json!({"TOKEN":"account-a-v1"});
         assert_eq!(
@@ -1064,5 +1091,54 @@ state_directory = "{0}/provider-state/fixture"
             request(&restarted, "POST", &exec, command, true).await.1["stdout"],
             "second"
         );
+    }
+
+    #[tokio::test]
+    async fn reopening_rejects_corrupt_or_mismatched_credentials() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        install_setup_fixture(root);
+        let registry = Registry::new(root.join("providers"))?;
+        let database = Database::open(&root.join("local.sqlite")).await?;
+        database.bootstrap(&registry).await?;
+        let open = || LocalCredentials::open(database.clone(), registry.clone(), root);
+        let service = open().await?;
+        let binding = service.binding("fixture").await?;
+        service
+            .save(binding, br#"{"TOKEN":"account-a-v1"}"#, None)
+            .await?;
+        sqlx::query("UPDATE provider_credentials SET provider='other'")
+            .execute(&database.pool)
+            .await?;
+        assert!(open()
+            .await
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("identity mismatch"));
+        sqlx::query("UPDATE provider_credentials SET provider='fixture',ciphertext=x'00'")
+            .execute(&database.pool)
+            .await?;
+        assert!(open()
+            .await
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("failed authentication"));
+        let key = root.join("provider-credentials.key");
+        fs::set_permissions(&key, fs::Permissions::from_mode(0o644))?;
+        assert!(open().await.err().unwrap().to_string().contains("private"));
+        fs::write(&key, b"short")?;
+        assert!(open()
+            .await
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("invalid provider credential key"));
+        fs::remove_file(&key)?;
+        assert!(open().await.err().unwrap().to_string().contains("restore"));
+        assert!(!key.exists());
+        registry.shutdown().await;
+        Ok(())
     }
 }

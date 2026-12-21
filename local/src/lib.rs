@@ -497,3 +497,55 @@ async fn invalid_configuration_fails_before_creating_server_state() {
     assert!(result.is_err());
     assert!(!state.exists());
 }
+
+#[cfg(test)]
+#[tokio::test]
+async fn local_startup_rejects_invalid_lifetimes_networks_and_storage_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("local");
+    let options = |ttl_seconds, network| Options {
+        bind: "127.0.0.1:0".parse().unwrap(),
+        ui_bind: "127.0.0.1:0".parse().unwrap(),
+        directory: state.clone(),
+        provider_directory: root.path().join("providers"),
+        configuration: None,
+        ttl_seconds,
+        network,
+    };
+    for ttl in [0, 86401] {
+        assert!(run(options(ttl, None))
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("lifetime"));
+    }
+    assert!(!state.exists());
+    fs::create_dir(&state).unwrap();
+    let marker = state.join("postgres-sandboxes");
+    fs::write(&marker, "").unwrap();
+    let error = run(options(60, None)).await.unwrap_err();
+    assert!(error.to_string().contains("PostgreSQL"), "{error}");
+    assert!(!state.join("magicmtn.sqlite3").exists());
+    fs::remove_file(marker).unwrap();
+    let error = run(options(60, Some("bad network".into())))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("network name"), "{error}");
+}
+
+#[cfg(test)]
+#[test]
+fn restarting_preserves_a_valid_local_credential_and_rejects_corruption() {
+    let root = tempfile::tempdir().unwrap();
+    let first = save_connection(root.path(), "http://127.0.0.1:8000".into()).unwrap();
+    let mut second = save_connection(root.path(), "http://127.0.0.1:8001".into()).unwrap();
+    assert_eq!(first.token, second.token);
+    assert_ne!(first.url, second.url);
+    second.token = "invalid".into();
+    fs::write(
+        root.path().join("connection.json"),
+        serde_json::to_vec(&second).unwrap(),
+    )
+    .unwrap();
+    assert!(save_connection(root.path(), first.url).is_err());
+}

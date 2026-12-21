@@ -81,7 +81,7 @@ async fn workspace_auth(pool: PgPool) {
         get(|| async { "read" }).post(|| async { "create" }),
     );
     let mut client = Client {
-        app: host.router(Router::new(), api),
+        app: host.router(Router::new().route("/", get(|| async { "dashboard" })), api),
         cookie: String::new(),
     };
     let operator = Client {
@@ -95,15 +95,60 @@ async fn workspace_auth(pool: PgPool) {
             .0,
         404
     );
+    assert_eq!(client.send("/", None, None).await.0, StatusCode::SEE_OTHER);
+    for (authority, origin) in [
+        ("wrong.example", ORIGIN),
+        ("workspace.example", "https://wrong.example"),
+    ] {
+        let request = Request::builder()
+            .uri("/auth/login")
+            .header("host", authority)
+            .header("origin", origin)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            client.app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    let other_setup = operator.post("/dashboard/login", json!({})).await;
     let setup = operator.post("/dashboard/login", json!({})).await;
     let password = &secret();
     let credentials =
         json!({"email":"owner@example.test","password":password,"token":fragment(&setup)});
+    let mut short = credentials.clone();
+    short["password"] = json!("short");
+    assert_eq!(client.send("/auth/enroll", Some(short), None).await.0, 400);
+    let permits = host.hashing.clone().acquire_many_owned(2).await.unwrap();
+    assert_eq!(
+        client
+            .send("/auth/enroll", Some(credentials.clone()), None)
+            .await
+            .0,
+        429
+    );
+    let limited = json!({"email":"limited@example.test","password":password});
+    assert_eq!(
+        client
+            .send("/auth/login", Some(limited.clone()), None)
+            .await
+            .0,
+        429
+    );
+    drop(permits);
+    sqlx::query("UPDATE login_attempts SET attempts=10")
+        .execute(&host.pool)
+        .await
+        .unwrap();
+    assert_eq!(client.send("/auth/login", Some(limited), None).await.0, 429);
     let (status, _, session) = client
         .send("/auth/enroll", Some(credentials.clone()), None)
         .await;
     assert_eq!(status, 200);
     client.cookie = session;
+    let second =
+        json!({"email":"another@example.test","password":password,"token":fragment(&other_setup)});
+    assert_eq!(client.send("/auth/enroll", Some(second), None).await.0, 401);
     #[cfg(feature = "passkeys")]
     passkey_roundtrip(&mut client, password).await;
     assert_eq!(
@@ -129,6 +174,23 @@ async fn workspace_auth(pool: PgPool) {
             422
         );
     }
+    let owner = client.post("/auth/admin", json!({"action":"list"})).await[0]["id"].clone();
+    for (action, status) in [
+        (json!({"action":"role","id":owner,"role":"member"}), 403),
+        (
+            json!({"action":"invite","email":"owner@example.test","role":"viewer"}),
+            409,
+        ),
+        (
+            json!({"action":"invite","email":"not valid","role":"viewer"}),
+            400,
+        ),
+    ] {
+        assert_eq!(
+            client.send("/auth/admin", Some(action), None).await.0,
+            status
+        );
+    }
     let invite = client
         .post(
             "/auth/admin",
@@ -136,6 +198,12 @@ async fn workspace_auth(pool: PgPool) {
         )
         .await;
     let enroll = json!({"email":"read@example.test","password":password,"token":fragment(&invite)});
+    let mut mismatched = enroll.clone();
+    mismatched["email"] = json!("other@example.test");
+    assert_eq!(
+        client.send("/auth/enroll", Some(mismatched), None).await.0,
+        403
+    );
     let (status, _, reader) = client.send("/auth/enroll", Some(enroll), None).await;
     assert_eq!(status, 200);
     let viewer = Client {
@@ -268,6 +336,10 @@ async fn workspace_auth(pool: PgPool) {
         200
     );
     client
+        .post("/auth/admin", json!({"action":"revoke","id":svc["id"]}))
+        .await;
+    assert_eq!(client.send("/v1/sandboxes", None, token).await.0, 401);
+    client
         .post("/auth/admin", json!({"action":"disable","id":svc["id"]}))
         .await;
     assert_eq!(client.send("/v1/sandboxes", None, token).await.0, 401);
@@ -279,6 +351,14 @@ async fn workspace_auth(pool: PgPool) {
             json!({"email":"owner@example.test","password":password}),
         )
         .await;
+    host.pool.close().await;
+    assert_eq!(
+        operator
+            .send("/dashboard/login", Some(json!({})), None)
+            .await
+            .0,
+        503
+    );
 }
 
 #[cfg(feature = "passkeys")]
@@ -406,5 +486,29 @@ async fn postgres_sandbox_installation_reopens_with_the_same_service_token(pool:
             client.send("/v1/sandboxes", None, Some(&token)).await.0,
             StatusCode::OK
         );
+    }
+}
+
+#[tokio::test]
+async fn reject_invalid_authentication_settings_before_opening_the_database() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), "origin = ").unwrap();
+    assert!(Settings::load(file.path()).is_err());
+    for origin in [
+        "http://workspace.example",
+        "https://workspace.example/",
+        "https://workspace.example/path",
+    ] {
+        let settings = Settings {
+            origin: origin.into(),
+            postgres_sandboxes: None,
+            database_url_file: file.path().into(),
+            oidc: None,
+        };
+        let error = Host::from_settings(settings, Uuid::new_v4(), false)
+            .await
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("exact public HTTPS origin"));
     }
 }

@@ -145,3 +145,67 @@ async fn apply_one(db: &Database, registry: &Registry) -> Result<bool> {
     );
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    use uuid::Uuid;
+
+    #[tokio::test]
+    async fn template_is_claimed_once_even_when_the_launcher_fails() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let db = Database::open(&root.path().join("db")).await?;
+        let registry = Registry::from_releases(vec![])?;
+        let app = router(db.clone()).layer(axum::Extension(
+            magicmtn_engine::sandboxes::network::PackageRegistries::default(),
+        ));
+        for source in [
+            "name='default'\n[repos]\ngithub=['invalid']",
+            "name='default'\n[network]\ninternet='restricted'\npackages=['unconfigured']",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::put("/api/templates/default")
+                        .header("content-type", "application/json")
+                        .body(Body::from(json!({"toml":source}).to_string()))?,
+                )
+                .await?;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        assert!(arguments(&json!({"repos":["x".repeat(60000)]})).is_err());
+        sqlx::query("UPDATE workspace_template SET github_repos='[\"example/project\"]'")
+            .execute(&db.pool)
+            .await?;
+        let id = Uuid::new_v4();
+        let binding = json!({"connection_id":Uuid::new_v4(),"organization_id":db.id,"generation":1,"connection_ref":"connection:missing",
+            "pin":{"name":"fixture","version":"1.0.0","sha256":"a".repeat(64)},"configuration":{},"credential_mode":"managed",
+            "manifest":{"manifest_version":1,"provider_version":"1.0.0","capabilities":{"sandbox_operations":["exec_bounded"],"inference_tasks":[],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false}}});
+        let record = json!({"id":id,"status":"running","provider_id":"guest","metadata":{"_magicmtn_connection":binding}});
+        sqlx::query("INSERT INTO sandboxes(id,record) VALUES(?,?)")
+            .bind(id.to_string())
+            .bind(record)
+            .execute(&db.pool)
+            .await?;
+        sqlx::query("UPDATE workspace_template SET github_repos='[]'")
+            .execute(&db.pool)
+            .await?;
+        let error = apply_one(&db, &registry).await.unwrap_err();
+        assert!(
+            matches!(
+                error.downcast_ref::<sqlx::Error>(),
+                Some(sqlx::Error::RowNotFound)
+            ),
+            "{error}"
+        );
+        assert!(!apply_one(&db, &registry).await?);
+        let snapshot: Value =
+            sqlx::query_scalar("SELECT github_repos FROM template_applications WHERE claimed=1")
+                .fetch_one(&db.pool)
+                .await?;
+        assert_eq!(snapshot, json!(["example/project"]));
+        Ok(())
+    }
+}

@@ -326,6 +326,53 @@ mod tests {
             .execute(&restarted.database.pool)
             .await
             .unwrap();
-        assert_eq!(app.oneshot(request()).await.unwrap().status(), 401);
+        assert_eq!(app.clone().oneshot(request()).await.unwrap().status(), 401);
+        restarted.database.pool.close().await;
+        assert_eq!(app.oneshot(request()).await.unwrap().status(), 500);
+    }
+
+    #[tokio::test]
+    async fn dashboard_redirects_only_root_and_checks_the_request_origin() {
+        use tower::ServiceExt;
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("local.sqlite"))
+            .await
+            .unwrap();
+        let ui = Dashboard::new(db, "[::1]:8010".parse().unwrap());
+        assert_eq!(ui.origin(), "http://[::1]:8010");
+        let app = Router::new()
+            .route("/", get(|| async { "page" }).post(|| async { "ok" }))
+            .layer(middleware::from_fn_with_state(ui.clone(), protect));
+        for (method, host, origin, status) in [
+            ("GET", "other.test", "", StatusCode::TEMPORARY_REDIRECT),
+            (
+                "POST",
+                "other.test",
+                ui.origin().as_str(),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                "POST",
+                &ui.authority,
+                "http://other.test",
+                StatusCode::FORBIDDEN,
+            ),
+            ("POST", &ui.authority, &ui.origin(), StatusCode::OK),
+        ] {
+            let request = Request::builder()
+                .method(method)
+                .header(header::HOST, host)
+                .header(header::ORIGIN, origin)
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), status);
+            if status.is_redirection() {
+                assert_eq!(
+                    response.headers()[header::LOCATION],
+                    format!("{}/", ui.origin())
+                );
+            }
+        }
     }
 }

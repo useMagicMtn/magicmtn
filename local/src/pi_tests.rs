@@ -202,7 +202,7 @@ model=json.loads((root/'models.json').read_text())['providers']['magicmtn']
 print('PI_READY',flush=True)
 for line in sys.stdin:
     if line.strip()=='infer':
-        body={'model':model['models'][0]['id'],'messages':[{'role':'user','content':'hello'}],'stream':True,'max_tokens':32}
+        body={'model':model['models'][0]['id'],'messages':[{'role':'user','content':[{'type':'text','text':'hel'},{'type':'text','text':'lo'}]}],'store':False,'stream':True,'max_tokens':32}
         request=urllib.request.Request(model['baseUrl']+'/chat/completions',json.dumps(body).encode(),{'Authorization':'Bearer '+model['apiKey'],'Content-Type':'application/json'})
         with urllib.request.urlopen(request,timeout=20) as response:
             print('INFERENCE '+response.read().decode(),flush=True)
@@ -211,7 +211,7 @@ for line in sys.stdin:
 "#,
     )?;
     std::fs::set_permissions(&pi, std::fs::Permissions::from_mode(0o700))?;
-    let mut caps = json!({"inference_tasks":["chat"],"inference_models":[{"id":"model-alpha","name":"Alpha","context_window":32768,"max_tokens":4096},{"id":"model-beta","name":"Beta","context_window":65536,"max_tokens":8192}],"inference_deployment_operations":["create","status","delete"],"egress":true,"sandbox_operations":["prepare_image","create","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false});
+    let mut caps = json!({"inference_tasks":["chat"],"inference_models":[{"id":"model-alpha","name":"Alpha","context_window":32768,"max_tokens":4096},{"id":"model-beta","name":"Beta","context_window":65536,"max_tokens":8192}],"inference_deployment_operations":["create","status","start","delete"],"egress":true,"sandbox_operations":["prepare_image","create","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false});
     caps["inference_model_discovery"] = json!(discovery);
     let catalog_source = dir.path().join("catalog-source.json");
     let entries: Vec<_> = caps["inference_models"]
@@ -237,7 +237,11 @@ for line in sys.stdin:
     elif name=='inference_deployment_create':
         assert len(op['spec']['name'])<=64
         result={{'kind':'inference_deployment','value':{{'resource':{{'provider_id':'endpoint-test'}},'model':op['spec']['model'],'inference_model':'endpoint:test','state':'ready','ready_replicas':1}}}}
+    elif name in ('inference_deployment_start','inference_deployment_status'):
+        assert op['resource']['provider_id']=='endpoint-test'
+        result={{'kind':'inference_deployment','value':{{'resource':op['resource'],'model':'model-beta','inference_model':'endpoint:test','state':'ready','ready_replicas':1}}}}
     elif name=='infer':
+        assert op['request']['input']['messages'][0]['content']=='hello'
         assert op['request']['model']['model']=='endpoint:test'
         assert op['request']['model']['parameters']=={{'max_tokens':32}}
         assert set(op['request']['input'])=={{'messages'}}
@@ -539,6 +543,22 @@ async fn selected_model_endpoint_and_pi_survive_detach_and_host_restart() -> Res
         .await?;
     let uncertain = recovered.infer(id, &interrupted, 0).await?;
     assert_eq!(uncertain["error"]["type"], "interrupted");
+    // The relay must return an error to the guest even when it cannot decode the request.
+    let guest_db = sqlx::SqlitePool::connect(guest.join("state.sqlite3").to_str().unwrap()).await?;
+    let malformed = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO requests(id,request) VALUES(?,'bad json')")
+        .bind(&malformed)
+        .execute(&guest_db)
+        .await?;
+    recovered.tick(id).await?;
+    assert!(recovered.relay(id).await.is_err());
+    let response: Value = sqlx::query_scalar("SELECT response FROM requests WHERE id=?")
+        .bind(malformed)
+        .fetch_one(&guest_db)
+        .await?;
+    assert_eq!(response["error"]["type"], "relay_error");
+    assert!(!response.to_string().contains("bad json"));
+    guest_db.close().await;
     let (_, stopping) = request(
         &app,
         "POST",
@@ -650,6 +670,94 @@ async fn runtime_catalog_is_cached_and_refreshes_without_deploying_models() -> R
     std::fs::write(&source, serde_json::to_vec(&entries)?)?;
     service.db.bootstrap(&service.registry).await?;
     assert_eq!(service.models().await?.len(), 2);
+    service.registry.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn selecting_a_saved_deployment_resumes_without_recreating_it() -> Result<()> {
+    let (dir, service) = fixture().await?;
+    let id = serde_json::from_value(service.models().await?[1]["id"].clone())?;
+    service.select(id).await?;
+    for state in ["stopped", "unknown", "failed", "deleted"] {
+        sqlx::query(
+            "UPDATE local_models SET deployment=json_set(deployment,'$.state',?) WHERE id=?",
+        )
+        .bind(state)
+        .bind(id.to_string())
+        .execute(&service.db.pool)
+        .await?;
+        let selected = service.select(id).await;
+        if matches!(state, "failed" | "deleted") {
+            assert!(selected
+                .unwrap_err()
+                .to_string()
+                .contains("provisioning failed"));
+        } else {
+            assert_eq!(selected?["deployment"]["state"], "ready");
+            let persisted: String = sqlx::query_scalar("SELECT state FROM local_models WHERE id=?")
+                .bind(id.to_string())
+                .fetch_one(&service.db.pool)
+                .await?;
+            assert_eq!(persisted, "Ready");
+        }
+    }
+    let events = std::fs::read_to_string(dir.path().join("events"))?;
+    for op in [
+        "inference_deployment_create",
+        "inference_deployment_start",
+        "inference_deployment_status",
+    ] {
+        assert_eq!(events.lines().filter(|line| line.contains(op)).count(), 1);
+    }
+    service.registry.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn stopped_session_skips_initialization_and_tracks_sandbox_exit() -> Result<()> {
+    let (_dir, service) = fixture().await?;
+    let app = service.clone().router();
+    let model = serde_json::from_value(service.models().await?[1]["id"].clone())?;
+    service.select(model).await?;
+    let id = Uuid::new_v4();
+    let path = "/v1/pi/workspaces";
+    let (status, created) = request(
+        &app,
+        "POST",
+        path,
+        json!({"model_id":model,"idempotency_key":id,"provider":"test-local"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    assert_eq!(
+        request(&app, "GET", path, json!(null)).await.1["workspaces"],
+        json!([created])
+    );
+    let status_path = format!("{path}/{id}/session");
+    assert_eq!(
+        request(&app, "GET", &status_path, json!(null)).await.1,
+        created
+    );
+    assert!(service
+        .exec(id, vec!["x".repeat(2049)])
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("exceeds"));
+    assert!(service.exec(Uuid::new_v4(), vec![]).await.is_err());
+    request(&app, "POST", &format!("{path}/{id}/stop"), json!({})).await;
+    service.tick(id).await?;
+    assert_eq!(service.session(id).await?["status"], "stopped");
+    sqlx::query("UPDATE sandboxes SET record=json_set(record,'$.status','ended') WHERE id=?")
+        .bind(id.to_string())
+        .execute(&service.db.pool)
+        .await?;
+    service.tick(id).await?;
+    service.tick(id).await?;
+    let ended = service.session(id).await?;
+    assert_eq!(ended["desired"], "terminated");
+    assert_eq!(ended["exit_code"], 0);
     service.registry.shutdown().await;
     Ok(())
 }
