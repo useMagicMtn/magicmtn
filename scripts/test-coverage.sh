@@ -16,7 +16,7 @@ cargo llvm-cov --workspace --features magicmtn-local/postgres-tests,magicmtn-loc
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/llvm-cov-target"
   eval "$(cargo llvm-cov show-env --sh)"
   cargo build --locked -p magicmtn-cli --features development-server
-  cargo test --locked -p magicmtn-cli --features development-server --test sandbox_scp --test sandbox_subscription -- --test-threads=1
+  cargo test --locked -p magicmtn-cli --features development-server --test sandbox_cp --test sandbox_subscription -- --test-threads=1
   MAGICMTN_TEST_MAGIC="$CARGO_TARGET_DIR/debug/magic" "$python" -m unittest discover -s cli/tests -p 'test_*.py' -v
 )
 cargo llvm-cov report --lcov --output-path "${COVERAGE_OUTPUT:-target/lcov.info}"

@@ -22,7 +22,7 @@ mod opencode;
 mod pi;
 mod provider_registry;
 mod release;
-mod sandbox_scp;
+mod sandbox_cp;
 mod sandbox_shell;
 mod telemetry;
 mod uninstall;
@@ -349,8 +349,13 @@ enum ComputerCommands {
     },
     /// Open an interactive shell; exit returns to your terminal
     Ssh { id: String },
-    /// Copy a local file into the computer's default working directory
-    Scp { id: String, file: PathBuf },
+    /// Copy a file to or from a computer
+    Cp {
+        /// Computer ID for uploads, or ID:PATH for downloads
+        source: String,
+        /// Local file to upload, or download destination (defaults to ./<filename>)
+        destination: Option<PathBuf>,
+    },
     /// List active computers, including those created by agent sessions
     List {
         /// Include all computers regardless of status
@@ -1144,7 +1149,10 @@ async fn run(mut cli: Cli) -> Result<()> {
                 pi::sandbox_shell(&api, &id).await?;
             }
         }
-        ComputerCommands::Scp { id, file } => sandbox_scp::run(&api, &id, &file).await?,
+        ComputerCommands::Cp {
+            source,
+            destination,
+        } => sandbox_cp::run(&api, &source, destination.as_deref()).await?,
         ComputerCommands::List { all } => {
             let result = api.request(Method::GET, "v1/sandboxes", None).await?;
             let items: Vec<_> = result

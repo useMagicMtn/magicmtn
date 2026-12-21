@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 use uuid::Uuid;
 
@@ -23,7 +23,7 @@ struct Upload {
 
 async fn remote(api: &Api, id: Uuid, operation: Value) -> Result<Value> {
     let body = execution::request(
-        include_str!("sandbox_scp.py"),
+        include_str!("sandbox_cp.py"),
         &[serde_json::to_string(&operation)?],
         30_000,
     )?;
@@ -40,10 +40,100 @@ async fn remote(api: &Api, id: Uuid, operation: Value) -> Result<Value> {
             &result.stderr
         }
     );
-    serde_json::from_str(&result.stdout).context("invalid sandbox upload response")
+    serde_json::from_str(&result.stdout).context("invalid sandbox file transfer response")
 }
 
-pub(crate) async fn run(api: &Api, id: &str, path: &Path) -> Result<()> {
+pub(crate) async fn run(api: &Api, source: &str, destination: Option<&Path>) -> Result<()> {
+    if let Some((id, path)) = source.split_once(':') {
+        return download(api, id, path, destination).await;
+    }
+    let path =
+        destination.context("expected a local file to upload: magic computer cp <ID> <FILE>")?;
+    upload(api, source, path).await
+}
+
+async fn download(api: &Api, id: &str, path: &str, destination: Option<&Path>) -> Result<()> {
+    crate::validate_id(id)?;
+    // Remote paths use POSIX separators regardless of the CLI's platform.
+    let name = path
+        .rsplit('/')
+        .next()
+        .filter(|name| !matches!(*name, "" | "." | ".."))
+        .context("remote source must name a regular file")?;
+    ensure!(
+        !name.contains('\\'),
+        "remote filename cannot contain backslashes"
+    );
+    let destination = destination.unwrap_or_else(|| Path::new(name));
+    let destination = if destination.is_dir() {
+        destination.join(name)
+    } else {
+        destination.to_path_buf()
+    };
+    let sandbox = api
+        .request(Method::GET, &format!("v1/sandboxes/{id}"), None)
+        .await?;
+    let id: Uuid =
+        serde_json::from_value(sandbox["id"].clone()).context("invalid sandbox identity")?;
+    #[derive(Deserialize)]
+    struct Download {
+        size: u64,
+        sha256: String,
+        mode: u32,
+    }
+    let source: Download =
+        serde_json::from_value(remote(api, id, json!({"action":"stat", "path":path})).await?)?;
+    let parent = destination
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(parent).context("creating local download file")?;
+    let mut checksum = Sha256::new();
+    let mut offset = 0_u64;
+    while offset < source.size {
+        // Base64 and JSON must fit within the execution API's 16 KiB output limit.
+        let count = (source.size - offset).min(8 * 1024);
+        let response = remote(
+            api,
+            id,
+            json!({
+                "action":"read", "path":path, "offset":offset, "count":count, "size":source.size,
+            }),
+        )
+        .await?;
+        let data = STANDARD.decode(response["data"].as_str().context("invalid download data")?)?;
+        ensure!(
+            data.len() as u64 == count,
+            "remote file changed during copy"
+        );
+        temporary
+            .write_all(&data)
+            .context("writing local download file")?;
+        checksum.update(&data);
+        offset += count;
+    }
+    ensure!(
+        format!("{:x}", checksum.finalize()) == source.sha256,
+        "downloaded file checksum differs"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        temporary
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(source.mode & 0o777))?;
+    }
+    #[cfg(not(unix))]
+    let _ = source.mode;
+    temporary
+        .persist(&destination)
+        .context("saving downloaded file")?;
+    println!("Copied {path} to {}", destination.display());
+    Ok(())
+}
+
+async fn upload(api: &Api, id: &str, path: &Path) -> Result<()> {
     crate::validate_id(id)?;
     ensure!(
         fs::metadata(path)?.is_file(),

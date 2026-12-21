@@ -116,7 +116,7 @@ mod tests {
             ),
             (
                 "magic computer ",
-                vec!["new", "exec", "ssh", "scp", "list", "show", "terminate"],
+                vec!["new", "exec", "ssh", "cp", "list", "show", "terminate"],
             ),
             ("magic computer show --format ", vec!["human", "json"]),
         ] {

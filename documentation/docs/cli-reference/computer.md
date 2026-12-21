@@ -119,17 +119,30 @@ The connection uses MagicMtn's terminal relay. No SSH keys or inbound ports are 
 
 Press **Ctrl+]** to disconnect and leave the shell running. Run the command again to reconnect. Type `exit` to close the shell without terminating the sandbox.
 
-## scp
+## cp
 
-Copy a regular file from this computer into a Cloud sandbox:
+Upload a regular file to a sandbox:
 
 ```sh
-magic computer scp <ID> ./report.csv
+magic computer cp <ID> ./report.csv
 ```
 
-This command is unavailable with the local server.
+The upload keeps its name in the sandbox's working directory, `/computer` for current MagicMtn Canonical images.
 
-The file keeps its name and permissions. The destination is the sandbox's working directory, `/computer` for current MagicMtn Canonical images. An existing file with the same name is replaced after size and checksum checks. The sandbox requires Python 3.
+Download a file to your current directory using its remote path:
+
+```sh
+magic computer cp <ID>:/computer/results.csv
+```
+
+This saves `./results.csv`. To choose a local filename or an existing directory, supply a destination:
+
+```sh
+magic computer cp <ID>:/computer/results.csv ./saved-results.csv
+magic computer cp <ID>:/computer/results.csv ./downloads/
+```
+
+Transfers preserve Unix file permissions and replace an existing destination only after size and checksum checks. The sandbox requires Python 3. Use a full sandbox ID or a unique prefix.
 
 ## terminate
 

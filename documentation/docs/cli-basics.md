@@ -130,10 +130,18 @@ magic computer new
 Use the sandbox ID returned when you created it:
 
 ```sh
-magic computer scp <sandbox-id> ./report.csv
+magic computer cp <sandbox-id> ./report.csv
 ```
 
 The file is copied to the sandbox's working directory, `/computer` on current MagicMtn Canonical images. An existing file with the same name is replaced.
+
+Download a file from the sandbox to your current directory:
+
+```sh
+magic computer cp <sandbox-id>:/computer/results.csv
+```
+
+This saves `./results.csv`. Add a local destination to choose another filename or directory.
 
 ### Open a shell
 

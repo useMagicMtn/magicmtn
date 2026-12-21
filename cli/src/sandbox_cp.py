@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 import sys
 import tempfile
@@ -17,12 +18,33 @@ def default_directory():
 
 def transfer(operation):
     action = operation["action"]
+    if action in ("stat", "read"):
+        path = Path(operation["path"])
+        if not path.is_file():
+            raise ValueError("source must be a regular file")
+        with path.open("rb") as source:
+            metadata = os.fstat(source.fileno())
+            if not stat.S_ISREG(metadata.st_mode):
+                raise ValueError("source must be a regular file")
+            if action == "stat":
+                checksum = hashlib.sha256()
+                for chunk in iter(lambda: source.read(65536), b""):
+                    checksum.update(chunk)
+                return {"size": metadata.st_size, "sha256": checksum.hexdigest(), "mode": metadata.st_mode & 0o777}
+            count = operation["count"]
+            offset = operation["offset"]
+            if not 0 < count <= 8192 or offset < 0:
+                raise ValueError("invalid download range")
+            if metadata.st_size != operation["size"]:
+                raise ValueError("remote file changed during copy")
+            source.seek(offset)
+            return {"data": base64.b64encode(source.read(count)).decode("ascii")}
     if action == "begin":
         name = operation["name"]
         if name in ("", ".", "..") or Path(name).name != name:
             raise ValueError("invalid destination filename")
         directory = default_directory()
-        descriptor, temporary = tempfile.mkstemp(prefix=".magic-scp-", dir=directory)
+        descriptor, temporary = tempfile.mkstemp(prefix=".magic-cp-", dir=directory)
         os.close(descriptor)
         return {"temporary": temporary, "destination": str(directory / name)}
 

@@ -23,7 +23,7 @@ fn destination_respects_image_workdir_and_computer_fallback() {
 import sys
 from pathlib import Path
 from unittest.mock import patch
-namespace = {"__name__": "sandbox_scp_test"}
+namespace = {"__name__": "sandbox_cp_test"}
 exec(sys.argv[1], namespace)
 for cwd, has_computer, expected in [
     ("/computer", True, "/computer"),
@@ -38,7 +38,7 @@ for cwd, has_computer, expected in [
          patch.object(Path, "is_dir", lambda path: has_computer and path == Path("/computer")):
         assert namespace["default_directory"]() == Path(expected)
 "#,
-            include_str!("../src/sandbox_scp.py"),
+            include_str!("../src/sandbox_cp.py"),
         ])
         .output()
         .unwrap();
@@ -54,6 +54,7 @@ struct Remote {
     directory: PathBuf,
     requests: Arc<AtomicUsize>,
     fail_transfer: bool,
+    corrupt_download: bool,
 }
 
 fn authenticate(headers: &HeaderMap) {
@@ -84,6 +85,12 @@ async fn execute(
             "timed_out":false,"truncated":false,"elapsed_ms":0,
         }));
     }
+    if remote.corrupt_download && request == 1 {
+        return Json(json!({
+            "stdout":json!({"data": "AA=="}).to_string(), "stderr":"", "exit_code":0,
+            "timed_out":false,"truncated":false,"elapsed_ms":0,
+        }));
+    }
     let output = tokio::task::spawn_blocking(move || {
         Command::new("python3")
             .args(args)
@@ -93,6 +100,7 @@ async fn execute(
     })
     .await
     .unwrap();
+    assert!(output.stdout.len() <= body["max_output_bytes"].as_u64().unwrap() as usize);
     Json(json!({
         "stdout":String::from_utf8(output.stdout).unwrap(),
         "stderr":String::from_utf8(output.stderr).unwrap(),
@@ -123,6 +131,7 @@ async fn copy(contents: &[u8], fail_transfer: bool) -> anyhow::Result<()> {
             directory: guest.path().into(),
             requests: requests.clone(),
             fail_transfer,
+            corrupt_download: false,
         });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}/", listener.local_addr()?);
@@ -134,7 +143,7 @@ async fn copy(contents: &[u8], fail_transfer: bool) -> anyhow::Result<()> {
         json!({"server":base,"token":"upload-session"}).to_string(),
     )?;
     let output = Command::new(env!("CARGO_BIN_EXE_magic"))
-        .args(["--server-url", &base, "computer", "scp", "11111111"])
+        .args(["--server-url", &base, "computer", "cp", "11111111"])
         .arg(&source)
         .env("HOME", home.path())
         .env_remove("MAGICMTN_CA_CERT")
@@ -177,4 +186,107 @@ async fn copies_binary_and_empty_files_to_the_image_working_directory() -> anyho
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn failed_upload_preserves_the_destination_and_removes_partial_data() -> anyhow::Result<()> {
     copy(&vec![42; 70_000], true).await
+}
+
+async fn download(
+    contents: &[u8],
+    destination: Option<&str>,
+    fail_transfer: bool,
+    corrupt_download: bool,
+) -> anyhow::Result<()> {
+    let guest = tempfile::tempdir()?;
+    let local = tempfile::tempdir()?;
+    let home = tempfile::tempdir()?;
+    let name = "results 雪 ' ; $(touch injected).bin";
+    let source = guest.path().join(name);
+    fs::write(&source, contents)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o750))?;
+    }
+    let target = match destination {
+        Some("output") => {
+            fs::create_dir(local.path().join("output"))?;
+            local.path().join("output").join(name)
+        }
+        Some(path) => local.path().join(path),
+        None => local.path().join(name),
+    };
+    fs::write(&target, b"previous contents")?;
+    let app = Router::new()
+        .route("/v1/sandboxes/:id", get(show))
+        .route("/v1/sandboxes/:id/exec", axum::routing::post(execute))
+        .with_state(Remote {
+            directory: guest.path().into(),
+            requests: Arc::new(AtomicUsize::new(0)),
+            fail_transfer,
+            corrupt_download,
+        });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let base = format!("http://{}/", listener.local_addr()?);
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let credentials = home.path().join(".config/magicmtn/cli");
+    fs::create_dir_all(&credentials)?;
+    fs::write(
+        credentials.join(format!("{:x}.json", Sha256::digest(base.as_bytes()))),
+        json!({"server":base,"token":"upload-session"}).to_string(),
+    )?;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_magic"));
+    command
+        .args(["--server-url", &base, "computer", "cp"])
+        .arg(format!("11111111:{}", source.display()));
+    if let Some(destination) = destination {
+        command.arg(destination);
+    }
+    let output = command
+        .current_dir(local.path())
+        .env("HOME", home.path())
+        .env_remove("MAGICMTN_CA_CERT")
+        .output()?;
+    server.abort();
+    if fail_transfer || corrupt_download {
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(if corrupt_download {
+            "checksum differs"
+        } else {
+            "simulated full disk"
+        }));
+        assert_eq!(fs::read(&target)?, b"previous contents");
+    } else {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(fs::read(&target)?, contents);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&target)?.permissions().mode() & 0o777, 0o750);
+        }
+    }
+    assert_eq!(fs::read_dir(target.parent().unwrap())?.count(), 1);
+    assert!(!local.path().join("injected").exists());
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn downloads_to_current_directory_explicit_file_and_directory() -> anyhow::Result<()> {
+    let contents: Vec<u8> = (0..70_000).map(|index| (index % 256) as u8).collect();
+    for destination in [None, Some("renamed.bin"), Some("output")] {
+        download(&contents, destination, false, false).await?;
+    }
+    download(&[], None, false, false).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failed_download_preserves_destination_and_removes_partial_data() -> anyhow::Result<()> {
+    download(&vec![42; 70_000], None, true, false).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn checksum_mismatch_preserves_destination_and_removes_partial_data() -> anyhow::Result<()> {
+    download(&[42], None, false, true).await
 }
