@@ -2,6 +2,17 @@
 
 User-visible changes grouped by CLI release, newest first. Dates are publication dates in UTC.
 
+## [2.0.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v2.0.0) - 2026-12-21
+
+- Download files with `magic computer cp <ID>:<PATH> [DESTINATION]`; omit the destination to save the remote filename in your current directory.
+- Preserve Unix file permissions and verify file size and checksums before replacing downloaded files.
+- Upload files into `/computer` when a sandbox starts in its home or root directory and `/computer` exists.
+- Select a provider-managed workload secret binding with `magic computer new --secret-binding NAME`.
+
+### Breaking
+
+- Rename `magic computer scp` to `magic computer cp`; replace `scp` with `cp` in commands and scripts, keeping the existing upload arguments.
+
 ## [1.6.1](https://github.com/useMagicMtn/magicmtn/releases/tag/v1.6.1) - 2026-12-21
 
 - Keep Pi attached across gateway restarts when the sandbox supports recovery, restoring buffered output and sending only input the terminal has yet to receive.
