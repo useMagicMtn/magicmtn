@@ -269,6 +269,9 @@ mod tests {
     async fn registration_is_immutable_and_canonical_is_reserved() {
         let (_dir, db, _) = setup().await;
         let images = Manifests::from([("linux/amd64".into(), canonical("linux/amd64").unwrap())]);
+        assert!(add(&db, "my-dev", "example/dev:1", &Manifests::new())
+            .await
+            .is_err());
         add(&db, "my-dev", "example/dev:1", &images).await.unwrap();
         add(&db, "my-dev", "example/dev:1", &images).await.unwrap();
         let mut changed = images.clone();
@@ -350,6 +353,17 @@ mod tests {
     #[tokio::test]
     async fn mismatched_provider_result_is_never_saved() {
         let (_dir, db, binding) = setup().await;
+        let mut image = preparation();
+        image.artifact.clear();
+        assert!(save(&db, "canonical", &binding, &image).await.is_err());
+        let mut image = preparation();
+        image.artifact = "different".into();
+        assert!(save(&db, "canonical", &binding, &image).await.is_err());
+        let mut image = preparation();
+        image
+            .configuration
+            .insert("OTHER_SETTING".into(), "value".into());
+        assert!(save(&db, "canonical", &binding, &image).await.is_err());
         let mut image = preparation();
         image.image.digest = "sha256:".to_owned() + &"d".repeat(64);
         assert!(save(&db, "canonical", &binding, &image).await.is_err());

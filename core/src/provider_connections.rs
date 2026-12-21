@@ -1537,6 +1537,20 @@ mod tests {
             serde_json::from_str::<Value>(&value).unwrap(),
             json!({"repo@sha256:old": "verified"})
         );
+        for (provider, key) in [
+            ("modal", "MAGICMTN_MODAL_PREPARED_IMAGES"),
+            ("boat", "MAGICMTN_BOAT_SNAPSHOTS"),
+        ] {
+            let mut other = binding.clone();
+            other.pin.name = provider.into();
+            assert_eq!(
+                prepared_image_configuration(&other, &operation, &image).unwrap(),
+                (key, value.clone())
+            );
+        }
+        let mut unsupported = binding.clone();
+        unsupported.pin.name = "fixture".into();
+        assert!(prepared_image_configuration(&unsupported, &operation, &image).is_err());
         image.generation += 1;
         assert!(prepared_image_configuration(&binding, &operation, &image).is_err());
         image.generation = binding.generation;
