@@ -50,6 +50,8 @@ class Supervisor:
         self.lock = threading.Lock()
         self.output = bytearray()
         self.base = self.end = self.input_ack = 0
+        self.terminal_id = None
+        self.applied = None
         self.generation = 1
         self.revision = 0
         self.size = (config.get("cols", 80), config.get("rows", 24))
@@ -87,13 +89,15 @@ class Supervisor:
             # Avoid Python preexec_fn after threads have started. The tiny
             # session-leader wrapper acquires the controlling PTY before exec.
             wrapper = [sys.executable, "-c", "import fcntl,os,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);os.execvp(sys.argv[1],sys.argv[1:])"]
-            workspace = self.config.get("workspace", os.path.realpath("/workspace"))
+            workspace = self.config.get("workspace", "/computer")
             self.child = subprocess.Popen(wrapper + command, stdin=slave, stdout=slave, stderr=slave,
                                           cwd=workspace,
                                           env=dict(self.environment(), PWD=os.path.abspath(workspace)),
                                           start_new_session=True, close_fds=True)
             os.close(slave)
             os.set_blocking(master, False)
+            self.terminal_id = str(uuid.uuid4())
+            self.applied = None
             self.master = master
             self.exit_code = None
             self.state = "running"
@@ -148,14 +152,15 @@ class Supervisor:
     def write_pending_input(self, pending_input):
         # Called with self.lock held. PTYs are nonblocking: retain only the
         # unwritten suffix and acknowledge the frame after its final byte.
-        seq, data = pending_input
+        seq, data, source = pending_input
         try:
             data = data[os.write(self.master, data):]
         except BlockingIOError:
             pass
         if data:
-            return seq, data
+            return seq, data, source
         self.input_ack = seq
+        self.applied = source
         return None
 
     def apply_response(self, result, pending_input):
@@ -163,7 +168,7 @@ class Supervisor:
         with self.lock:
             size = (result["cols"], result["rows"])
             if self.master is not None:
-                if size != self.size or result.get("revision") != self.revision:
+                if not result.get("preserve_size") and (size != self.size or result.get("revision") != self.revision):
                     self.size = size
                     self.revision = result.get("revision")
                     fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0))
@@ -174,7 +179,7 @@ class Supervisor:
                     if entry["seq"] != self.input_ack + 1:
                         raise ValueError("terminal input sequence mismatch")
                     if pending_input is None:
-                        pending_input = (entry["seq"], base64.b64decode(entry["data"], validate=True))
+                        pending_input = (entry["seq"], base64.b64decode(entry["data"], validate=True), entry.get("source"))
                     pending_input = self.write_pending_input(pending_input)
                     if pending_input is not None:
                         break
@@ -184,6 +189,7 @@ class Supervisor:
             self.generation = next_generation
             if self.desired == "stopped":
                 self.stop_child()
+                pending_input = None
             else:
                 # Explicit restart; never replay a creation or tool call.
                 self.stop_child()
@@ -238,8 +244,17 @@ class Supervisor:
         pending_input = None
         inflight = None
         last_sent = None
+        relay = None
         while not self.closed.is_set():
             try:
+                # Finish a partial PTY write before announcing the recovery
+                # checkpoint. The next relay must never reuse that input number.
+                if pending_input is not None:
+                    with self.lock:
+                        pending_input = self.write_pending_input(pending_input) if self.master is not None else None
+                    if pending_input is not None:
+                        self.closed.wait(0.01)
+                        continue
                 context = ssl.create_default_context()
                 if self.config.get("ca_certificate"):
                     context.load_verify_locations(cadata=self.config["ca_certificate"])
@@ -254,6 +269,16 @@ class Supervisor:
                     # Bound both stalled writes and a dead connection without
                     # blocking PTY draining or waiting on a keepalive send lock.
                     socket.socket.settimeout(5)
+                    epoch = socket.response.headers.get("X-MagicMtn-Relay")
+                    if epoch is not None and epoch != relay:
+                        # Rebuild a replacement relay's output ring. Reconnecting
+                        # to the same relay keeps the exact in-flight frame.
+                        with self.lock:
+                            acknowledged = self.base
+                        inflight = None
+                    if epoch is None and inflight is not None:
+                        inflight.pop("delivery", None)
+                    relay = epoch
                     last_sent = None
                     responses = queue.Queue(maxsize=16)
                     disconnected = threading.Event()
@@ -316,10 +341,13 @@ class Supervisor:
                                 with self.lock:
                                     offset = max(acknowledged, self.base)
                                     data = bytes(self.output[offset-self.base:offset-self.base+CHUNK])
-                                    state = (self.input_ack, self.exit_code, self.state, self.generation)
+                                    exit_code = self.exit_code if offset + len(data) == self.end else None
+                                    state = (self.input_ack, exit_code, self.state, self.generation)
                                     frame = {"offset": offset, "output": base64.b64encode(data).decode(),
-                                             "input_ack": self.input_ack, "exit_code": self.exit_code,
+                                             "input_ack": self.input_ack, "exit_code": exit_code,
                                              "runtime_state": self.state, "generation": self.generation}
+                                    if relay is not None and self.terminal_id is not None:
+                                        frame["delivery"] = {"terminal": self.terminal_id, "applied": self.applied}
                                 if data or state != last_sent or now - sent_at >= 5:
                                     inflight = frame
                                     socket.send(json.dumps(frame))

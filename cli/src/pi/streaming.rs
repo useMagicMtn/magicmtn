@@ -1,5 +1,5 @@
-//! Full-duplex terminal transport. Keep input until the relay acknowledges its
-//! sequence, and reconnect from the last output actually written to stdout.
+//! Full-duplex terminal transport. Keep input until delivery is confirmed
+//! and reconnect from the last output actually written to stdout.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
 use std::collections::VecDeque;
@@ -7,6 +7,11 @@ use tokio_tungstenite::{
     tungstenite::{self, protocol::Role, Message},
     WebSocketStream,
 };
+
+// Cover a full inference drain and container restart within the 15-minute
+// attachment lease. Initial connections still fail quickly.
+const RECOVERY: Duration = Duration::from_secs(12 * 60);
+const INITIAL: Duration = Duration::from_secs(15);
 
 type Socket = WebSocketStream<reqwest::Upgraded>;
 
@@ -84,11 +89,18 @@ pub(super) async fn attach(
     url.query_pairs_mut().append_pair("client_id", client_id);
     let mut seq = 0_u64;
     let mut relay_id: Option<Uuid> = None;
+    let mut input_applied = false;
     let mut pending = VecDeque::<Value>::new();
-    let mut input_tail = Vec::new();
+    let mut terminal_id: Option<Uuid> = None;
+    let mut confirmed = 0;
+    let mut budget = INITIAL;
+    let mut backoff = Duration::from_millis(250);
     let mut stdout = std::io::stdout();
     let mut last_response = Instant::now();
     'reconnect: loop {
+        if last_response.elapsed() > budget {
+            bail!("terminal connection lost; reconnect with /magic");
+        }
         let socket = match connect(&client, &url, token).await {
             Ok(socket) => socket,
             Err(error) => {
@@ -98,10 +110,11 @@ pub(super) async fn attach(
                         return Err(error);
                     }
                 }
-                if last_response.elapsed() > Duration::from_secs(15) {
+                if last_response.elapsed() > budget {
                     return Err(error).context("terminal connection lost; reconnect with /magic");
                 }
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                tokio::time::sleep(backoff).await;
+                backoff = (backoff * 2).min(Duration::from_secs(3));
                 continue;
             }
         };
@@ -112,19 +125,15 @@ pub(super) async fn attach(
         if let Some(epoch) = relay_id {
             hello["relay_id"] = json!(epoch);
         }
-        let initial = async {
-            send(&mut sink, &hello).await?;
-            for frame in &pending {
-                send(&mut sink, frame).await?;
-            }
-            Result::<()>::Ok(())
+        if let Some(id) = terminal_id {
+            hello["terminal_id"] = json!(id);
         }
-        .await;
-        if initial.is_err() {
-            if last_response.elapsed() > Duration::from_secs(15) {
-                initial.context("terminal connection lost; reconnect with /magic")?;
-            }
-            tokio::time::sleep(Duration::from_millis(250)).await;
+        // Wait for the authenticated checkpoint before replaying or reading
+        // more stdin. The previous gateway may have died after a PTY write.
+        let mut ready = false;
+        let connected_at = Instant::now();
+        if send(&mut sink, &hello).await.is_err() {
+            tokio::time::sleep(backoff).await;
             continue;
         }
         let mut resize = tokio::time::interval(Duration::from_millis(100));
@@ -138,6 +147,18 @@ pub(super) async fn attach(
                     Some(Ok(Message::Text(text))) => {
                         let response: Value = serde_json::from_str(&text).context("invalid terminal stream response")?;
                         if let Some(code) = response["error"].as_u64() {
+                            if code == 409 && response["reason"] == "relay_restarted" && relay_id.is_some() {
+                                // Legacy supervisors lack a checkpoint. The old relay must have
+                                // confirmed PTY delivery, and no later frame may be in flight.
+                                ensure!(terminal_id.is_none() && input_applied && pending.is_empty(),
+                                    "gateway restarted with unconfirmed terminal input; reconnect with /magic and check the last command");
+                                seq = 0;
+                                confirmed = 0;
+                                relay_id = None;
+                                input_applied = false;
+                                poll_url = None;
+                                continue 'reconnect;
+                            }
                             if code == 409 && relay_id.is_none() {
                                 if let Some(poll) = poll_url.take() {
                                     // The gateway may still hold the previous client when
@@ -159,11 +180,27 @@ pub(super) async fn attach(
                             bail!("terminal disconnected: status {code}; reconnect with /magic");
                         }
                         let epoch: Uuid = serde_json::from_value(response["relay_id"].clone()).context("terminal relay identity missing")?;
-                        ensure!(relay_id.is_none_or(|previous| previous == epoch), "gateway restarted; reconnect with /magic");
+                        let terminal: Option<Uuid> = serde_json::from_value(response["terminal_id"].clone())
+                            .context("invalid terminal identity")?;
+                        ensure!(relay_id.is_none() || terminal == terminal_id,
+                                "remote terminal changed; reconnect with /magic");
+                        ensure!(relay_id.is_none_or(|previous| previous == epoch) || (!ready && terminal.is_some()),
+                                "gateway restarted; reconnect with /magic");
+                        let accepted = response["seq"].as_u64().context("terminal acknowledgement missing")?;
+                        let applied = if terminal.is_some() {
+                            response["applied_seq"].as_u64().context("terminal delivery checkpoint missing")?
+                        } else {
+                            accepted
+                        };
+                        ensure!(confirmed <= applied && applied <= accepted && accepted <= seq,
+                                "invalid terminal input acknowledgement");
+                        confirmed = applied;
                         relay_id = Some(epoch);
-                        let ack = response["seq"].as_u64().context("terminal acknowledgement missing")?;
-                        ensure!(ack <= seq, "invalid terminal input acknowledgement");
-                        while pending.front().is_some_and(|frame| frame["seq"].as_u64().unwrap() <= ack) { pending.pop_front(); }
+                        terminal_id = terminal;
+                        input_applied = accepted == seq && response["input_applied"] == true;
+                        while pending.front().is_some_and(|frame| frame["seq"].as_u64().unwrap() <= applied) {
+                            pending.pop_front();
+                        }
                         let next_cursor = response["cursor"].as_u64().context("terminal cursor missing")?;
                         ensure!(next_cursor >= cursor, "terminal cursor moved backwards");
                         if response["lost"] == true { stdout.write_all(b"\r\n[Some earlier terminal output is no longer buffered.]\r\n")?; }
@@ -172,9 +209,23 @@ pub(super) async fn attach(
                         stdout.flush()?;
                         cursor = next_cursor;
                         last_response = Instant::now();
+                        budget = RECOVERY;
+                        backoff = Duration::from_millis(250);
                         if let Some(code) = response["exit_code"].as_i64() {
                             ensure!(code == 0, "remote pi exited with status {code}");
                             return Ok(());
+                        }
+                        if !ready {
+                            for frame in &mut pending {
+                                if frame["seq"].as_u64().unwrap() > accepted {
+                                    frame["cols"] = json!(size.0);
+                                    frame["rows"] = json!(size.1);
+                                    if send(&mut sink, frame).await.is_err() {
+                                        continue 'reconnect;
+                                    }
+                                }
+                            }
+                            ready = true;
                         }
                     }
                     Some(Ok(Message::Ping(payload))) => {
@@ -184,26 +235,29 @@ pub(super) async fn attach(
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                     _ => bail!("invalid terminal websocket message"),
                 },
-                bytes = receiver.recv(), if relay_id.is_some() && pending.len() < 8 => match bytes {
+                bytes = receiver.recv(), if ready && pending.len() < 8 => match bytes {
                     Some(bytes) if !bytes.is_empty() => input = Some(bytes),
                     _ => return Ok(()),
                 },
-                _ = resize.tick(), if relay_id.is_some() && pending.len() < 8 => {
+                _ = resize.tick(), if ready && pending.len() < 8 => {
                     let next_size = crossterm::terminal::size()?;
                     if next_size != size { size = next_size; input = Some(Vec::new()); }
                 },
                 _ = heartbeat.tick() => {
-                    if last_response.elapsed() > Duration::from_secs(10) { break; }
+                    if last_response.max(connected_at).elapsed() > Duration::from_secs(10) { break; }
                     if send_message(&mut sink, Message::Ping(Vec::new())).await.is_err() { break; }
                 },
             }
             if let Some(input) = input {
-                let mut inspected = std::mem::take(&mut input_tail);
-                inspected.extend(&input);
-                if detach_requested(&inspected) {
-                    return Ok(());
+                if input.is_empty() && terminal_id.is_some() {
+                    // Size is absolute state, restored by every hello. Only
+                    // PTY bytes participate in the delivery sequence.
+                    let resize = json!({"client_id":client_id,"seq":0,"input":"","cursor":cursor,"cols":size.0,"rows":size.1});
+                    if send(&mut sink, &resize).await.is_err() {
+                        break;
+                    }
+                    continue;
                 }
-                input_tail = inspected[inspected.len().saturating_sub(32)..].to_vec();
                 seq += 1;
                 let frame = json!({"client_id":client_id,"seq":seq,"input":B64.encode(input),"cursor":cursor,"cols":size.0,"rows":size.1});
                 pending.push_back(frame);
@@ -212,10 +266,8 @@ pub(super) async fn attach(
                 }
             }
         }
-        if last_response.elapsed() > Duration::from_secs(15) {
-            bail!("terminal connection lost; reconnect with /magic");
-        }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        tokio::time::sleep(backoff).await;
+        backoff = (backoff * 2).min(Duration::from_secs(3));
         continue 'reconnect;
     }
 }

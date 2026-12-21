@@ -47,7 +47,14 @@ class StreamTests(unittest.TestCase):
         self.size = (80, 24)
         self.revision = 0
         self.last_input = 0
-        self.server = serve(self.handle, "127.0.0.1", 0)
+        self.epoch = None
+
+        def negotiate(connection, request, response):
+            if self.epoch:
+                response.headers["X-MagicMtn-Relay"] = self.epoch
+            return response
+
+        self.server = serve(self.handle, "127.0.0.1", 0, process_response=negotiate)
         self.port = self.server.socket.getsockname()[1]
         self.server_thread = threading.Thread(target=self.server.serve_forever)
         self.server_thread.start()
@@ -108,10 +115,12 @@ class StreamTests(unittest.TestCase):
         except ConnectionClosed:
             pass
 
-    def push(self, data):
+    def push(self, data, source=None):
         with self.lock:
             self.last_input += 1
             self.input.append({"seq": self.last_input, "data": base64.b64encode(data).decode()})
+            if source:
+                self.input[-1]["source"] = source
         self.connections[-1].send(json.dumps(self.response()))
 
     def test_idle_input_is_pushed_and_echoed_without_another_poll(self):
@@ -137,6 +146,57 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(self.output.count(b"first"), 1)
         self.assertIs(self.supervisor.child, child)
         self.assertIsNone(child.poll())
+
+    def test_replacement_rebuilds_ring_and_reports_completed_writes(self):
+        self.assertNotIn("delivery", self.frames[0])
+        child = self.supervisor.child
+        terminal = self.supervisor.terminal_id
+        for n in range(2):
+            self.epoch = str(uuid.uuid4())
+            with self.lock:
+                self.output.clear()
+                self.offset = 0
+            self.connections[-1].close(code=1012)
+            wait_for(lambda: len(self.connections) >= n + 2 and b"READY" in self.output)
+            if n == 0:
+                source = [str(uuid.uuid4()), 1]
+                self.push(b"first", source)
+                wait_for(lambda: self.ack == 1 and b"first" in self.output)
+        self.assertEqual(self.frames[-1]["delivery"], {"terminal": terminal, "applied": source})
+        self.assertEqual(self.output, b"READYfirst")
+        self.assertIs(self.supervisor.child, child)
+
+    def test_partial_write_completes_before_new_gateway_checkpoint(self):
+        original = os.write
+        prefix = threading.Event()
+        resume = threading.Event()
+        source = [str(uuid.uuid4()), 1]
+
+        def pause_after_prefix(fd, data):
+            if fd == self.supervisor.master and not resume.is_set():
+                if prefix.is_set():
+                    raise BlockingIOError()
+                written = original(fd, data[:2])
+                prefix.set()
+                return written
+            return original(fd, data)
+
+        with patch("agent.os.write", side_effect=pause_after_prefix):
+            self.push(b"abcdef", source)
+            self.assertTrue(prefix.wait(3))
+            self.assertIsNone(self.supervisor.applied)
+            self.epoch = str(uuid.uuid4())
+            self.connections[-1].close(code=1012)
+            with self.lock:
+                self.input.clear()
+                self.output.clear()
+                self.offset = 0
+            resume.set()
+            wait_for(lambda: b"READYabcdef" in self.output)
+        checkpoint = next(f for f in self.frames if "delivery" in f)
+        self.assertEqual(checkpoint["delivery"]["applied"], source)
+        self.assertEqual(checkpoint["input_ack"], 1)
+        self.assertEqual(self.output, b"READYabcdef")
 
     def test_partial_pty_writes_retry_the_suffix_without_replaying_prefix(self):
         real_write = os.write

@@ -480,7 +480,10 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
     // Native thread: a blocked stdin read must not keep the Tokio runtime alive
     // after detach. Bounded buffering also prevents unlimited pasted input.
     let (sender, mut receiver) = tokio::sync::mpsc::channel::<Vec<u8>>(8);
+    let (detach, detached) = tokio::sync::oneshot::channel();
+    let mut detach = Some(detach);
     std::thread::spawn(move || {
+        let mut tail = Vec::new();
         let mut input = std::io::stdin().lock();
         loop {
             let mut buffer = vec![0; 4096];
@@ -491,6 +494,14 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
                 }
                 Ok(n) => {
                     buffer.truncate(n);
+                    tail.extend_from_slice(&buffer);
+                    if detach_requested(&tail) {
+                        if let Some(signal) = detach.take() {
+                            let _ = signal.send(());
+                        }
+                        buffer.clear();
+                    }
+                    tail.drain(..tail.len().saturating_sub(32));
                     if sender.blocking_send(buffer).is_err() {
                         break;
                     }
@@ -499,7 +510,7 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
         }
     });
     if let Some(stream) = attached["stream_url"].as_str() {
-        return streaming::attach(
+        let stream = streaming::attach(
             gateway_client,
             url_for_gateway(stream)?,
             gateway,
@@ -507,11 +518,13 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
             client_id,
             cursor,
             receiver,
-        )
-        .await;
+        );
+        return tokio::select! {
+            result = stream => result,
+            _ = detached => Ok(()),
+        };
     }
     let mut seq = 0_u64;
-    let mut input_tail = Vec::new();
     let mut pending_input = Vec::new();
     let mut stdout = std::io::stdout();
     loop {
@@ -524,12 +537,6 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
                 Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => return Ok(()),
             }
         }
-        let mut inspected = input_tail;
-        inspected.extend(&input);
-        if detach_requested(&inspected) {
-            return Ok(());
-        }
-        input_tail = inspected[inspected.len().saturating_sub(32)..].to_vec();
         seq += 1;
         let (cols, rows) = crossterm::terminal::size()?;
         let body = json!({"client_id":client_id,"seq":seq,"input":B64.encode(input),"cursor":cursor,"cols":cols,"rows":rows});
@@ -596,7 +603,7 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
 }
 
 // Match legacy, Kitty and xterm modifyOtherKeys encodings of Ctrl+]. A short
-// tail is retained by attach() because terminal sequences can span reads.
+// tail is retained by the reader because terminal sequences can span reads.
 fn detach_requested(bytes: &[u8]) -> bool {
     bytes.contains(&0x1d)
         || [

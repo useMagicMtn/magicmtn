@@ -2,6 +2,11 @@
 
 User-visible changes grouped by CLI release, newest first. Dates are publication dates in UTC.
 
+## [1.6.1](https://github.com/useMagicMtn/magicmtn/releases/tag/v1.6.1) - 2026-12-21
+
+- Keep Pi attached across gateway restarts when the sandbox supports recovery, restoring buffered output and sending only input the terminal has yet to receive.
+- Use Ctrl+] to detach while Pi is reconnecting.
+
 ## [1.6.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v1.6.0) - 2026-12-16
 
 - Install providers that declare computer egress capabilities, including E2B 0.3.0.
