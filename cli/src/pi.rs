@@ -38,8 +38,13 @@ pub enum Commands {
         use_pi: bool,
     },
     /// List Pi workspaces as JSON
+    #[command(after_help = examples!("pi list", "pi list | jq -r '.workspaces[].id'"))]
     List,
     /// Create a workspace using MagicMtn Canonical
+    #[command(after_help = examples!(
+        "pi create --model 9f8e7d6c-2222-4222-8222-222222222222",
+        "pi create --pi-connection 5e6f7a8b-3333-4333-8333-333333333333",
+    ))]
     Create {
         /// MagicMtn model registration for workspace inference
         #[arg(
@@ -54,7 +59,7 @@ pub enum Commands {
         /// Require a specific verified Canonical revision
         #[arg(long)]
         canonical_revision: Option<i64>,
-        /// Select an enabled sandbox connection in the workspace
+        /// Select an enabled connection for the workspace's computer
         #[arg(long)]
         sandbox_connection_id: Option<Uuid>,
         /// UUID for this creation request (generated automatically if omitted).
@@ -76,18 +81,25 @@ pub enum Commands {
     #[command(hide = true)]
     Connect,
     /// List this account's connected inference profiles (never credentials)
+    #[command(after_help = examples!("pi connections", "pi connections | jq -r '.connections[].id'"))]
     Connections,
     /// Revoke gateway access to a connected inference credential
+    #[command(after_help = examples!("pi disconnect 5e6f7a8b-3333-4333-8333-333333333333"))]
     Disconnect { id: Uuid },
     /// Read durable agent-session status
+    #[command(after_help = examples!("pi status 1a2b3c4d-1111-4111-8111-111111111111"))]
     Status { id: Uuid },
-    /// Stop the agent without deleting the sandbox
+    /// Stop Pi and keep the workspace's computer
+    #[command(after_help = examples!("pi stop 1a2b3c4d-1111-4111-8111-111111111111"))]
     Stop { id: Uuid },
     /// Explicitly restart the agent using its saved conversation
+    #[command(after_help = examples!("pi restart 1a2b3c4d-1111-4111-8111-111111111111"))]
     Restart { id: Uuid },
     /// Connect your terminal to Pi inside a workspace; Ctrl+] disconnects
+    #[command(after_help = examples!("pi attach 1a2b3c4d-1111-4111-8111-111111111111"))]
     Attach { id: Uuid },
-    /// Terminate a workspace and delete its sandbox using durable sandbox cleanup
+    /// Terminate the workspace and delete its computer
+    #[command(after_help = examples!("pi terminate 1a2b3c4d-1111-4111-8111-111111111111"))]
     Terminate { id: Uuid },
     /// Issue a short-lived, model-scoped provider configuration for the pi extension
     #[command(hide = true)]
@@ -334,7 +346,7 @@ async fn run_local(api: &Api, command: Commands) -> Result<()> {
         Commands::Restart { id } => api.request(Method::POST, &format!("v1/pi/workspaces/{id}/restart"), Some(json!({}))).await?,
         Commands::Terminate { id } => api.request(Method::POST, &format!("v1/pi/workspaces/{id}/terminate"), Some(json!({}))).await?,
         Commands::Attach { id } => return attach(api, id).await,
-        _ => bail!("use /magic default to choose local inference and /magic new to choose the sandbox backend"),
+        _ => bail!("use /magic default to choose local inference and /magic new to choose where to run the computer"),
     };
     println!("{}", serde_json::to_string(&result)?);
     Ok(())
@@ -429,7 +441,7 @@ pub(crate) async fn sandbox_shell(api: &Api, id: &str) -> Result<()> {
     terminal(
         api,
         &format!("v1/sandboxes/{id}/terminal"),
-        &format!("sandbox {id}"),
+        &format!("computer {id}"),
     )
     .await
 }
@@ -440,7 +452,7 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
         "this command requires an interactive terminal"
     );
     let (cols, rows) = crossterm::terminal::size()?;
-    eprintln!("Connecting {label} (Ctrl+] disconnects; the sandbox remains running)…");
+    eprintln!("Connecting to {label}… Press Ctrl+] to disconnect and leave the computer running.");
     let attached = api
         .request(Method::POST, path, Some(json!({"cols":cols,"rows":rows,"error_reporting":crate::configuration::error_reporting()?})))
         .await?;
@@ -563,7 +575,11 @@ pub(crate) async fn terminal(api: &Api, path: &str, label: &str) -> Result<()> {
                     if response.status().is_client_error()
                         && response.status() != reqwest::StatusCode::TOO_MANY_REQUESTS =>
                 {
-                    bail!("terminal disconnected: {}", response.text().await?)
+                    let body = response.text().await?;
+                    bail!(
+                        "terminal disconnected: {}",
+                        crate::computer_output::server_error(&body)
+                    )
                 }
                 _ if started.elapsed() > Duration::from_secs(15) => {
                     bail!("terminal connection lost; reconnect to {label}")

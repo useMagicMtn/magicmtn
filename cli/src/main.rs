@@ -9,9 +9,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
+macro_rules! examples {
+    ($($command:literal),+ $(,)?) => {
+        concat!("Examples:", $("\n  magic ", $command,)+)
+    };
+}
+
 mod agents;
 mod authentication;
 mod completions;
+mod computer_output;
 mod configuration;
 mod execution;
 mod images;
@@ -111,19 +118,19 @@ fn cloud_is_default_and_server_selection_is_explicit() {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Run a local or shared MagicMtn server on this machine
+    /// Run a local or shared MagicMtn server on this host
     #[command(display_order = 8)]
     Server {
         #[command(subcommand)]
         command: ServerCommands,
     },
-    /// Manage sandbox images
+    /// Manage computer images
     #[command(arg_required_else_help = true, display_order = 9)]
     Images {
         #[command(subcommand)]
         command: ImageCommands,
     },
-    /// Expose MagicMtn sandbox tools to MCP clients
+    /// Expose MagicMtn computer tools to MCP clients
     #[command(display_order = 5)]
     Mcp {
         #[command(subcommand)]
@@ -150,6 +157,11 @@ enum Commands {
     Whoami,
     /// Manage Pi workspaces and inference
     #[command(display_order = 1)]
+    #[command(after_help = examples!(
+        "pi list",
+        "pi status 1a2b3c4d-1111-4111-8111-111111111111",
+        "pi attach 1a2b3c4d-1111-4111-8111-111111111111",
+    ))]
     Pi {
         #[command(subcommand)]
         command: pi::Commands,
@@ -172,8 +184,9 @@ enum Commands {
         #[command(subcommand)]
         command: ProviderCommands,
     },
-    /// Manage standalone and session machines
+    /// Manage standalone computers and computers created by agent sessions
     #[command(arg_required_else_help = true, display_order = 2)]
+    #[command(after_help = examples!("computer new", "computer list", "computer ssh 1a2b3c4d"))]
     Computer {
         #[command(subcommand)]
         command: ComputerCommands,
@@ -211,7 +224,7 @@ enum ImageCommands {
         #[arg(long)]
         from: String,
     },
-    /// Prepare a registered image on a connected sandbox provider
+    /// Prepare a registered computer image on a connected provider
     Prepare {
         name: String,
         #[arg(long)]
@@ -223,7 +236,7 @@ enum ImageCommands {
 enum ServerCommands {
     /// Stop the local server after active requests finish
     Stop,
-    /// Initialize local state and serve sandbox operations until interrupted
+    /// Start the local server and manage computers until interrupted
     Start {
         /// Read server settings from this TOML file (default: ./magicmtn.toml)
         #[arg(long, value_name = "PATH")]
@@ -238,7 +251,7 @@ enum ServerCommands {
         ui_bind: std::net::SocketAddr,
         #[arg(long, default_value_t = 86400, value_parser = clap::value_parser!(u32).range(1..=86400))]
         ttl_seconds: u32,
-        /// Override the Apple Container network for new sandboxes; use none for isolation
+        /// Override the network for new local computers. Use none for isolation
         #[arg(long, value_parser = magicmtn_local::network_name)]
         network: Option<String>,
     },
@@ -299,6 +312,12 @@ fn parse_quantity(value: &str) -> Result<Quantity, String> {
 #[derive(Subcommand)]
 enum ComputerCommands {
     /// Create a managed computer, or use an explicit provider image
+    #[command(after_help = examples!(
+        "computer new",
+        "computer new --image canonical --notes my-dev",
+        "computer new --ram 4..8 --vcpu 2",
+        "computer new --restricted --packages npm,pypi",
+    ))]
     New {
         /// Restrict internet access to authorized services and selected package registries
         #[arg(long)]
@@ -340,6 +359,10 @@ enum ComputerCommands {
         notes: Option<String>,
     },
     /// Execute a bounded command in a computer
+    #[command(after_help = examples!(
+        "computer exec 1a2b3c4d -- echo hello",
+        "computer exec 1a2b3c4d --timeout-ms 5000 -- sh -c 'printf hello | wc -c'",
+    ))]
     Exec {
         id: String,
         #[arg(long, default_value_t = 30000, value_parser = clap::value_parser!(u64).range(1..=30000))]
@@ -348,27 +371,48 @@ enum ComputerCommands {
         command: Vec<String>,
     },
     /// Open an interactive shell; exit returns to your terminal
+    #[command(after_help = examples!("computer ssh 1a2b3c4d"))]
     Ssh { id: String },
     /// Copy a file to or from a computer
+    #[command(after_help = examples!(
+        r#"computer cp 1a2b3c4d "$LOCAL_FILE""#,
+        r#"computer cp "1a2b3c4d:$REMOTE_FILE""#,
+    ))]
     Cp {
-        /// Computer ID for uploads, or ID:PATH for downloads
+        /// Computer ID for uploads, or ID:FILE for downloads
         source: String,
-        /// Local file to upload, or download destination (defaults to ./<filename>)
+        /// Local file to upload, or download destination (defaults to the remote filename)
         destination: Option<PathBuf>,
     },
     /// List active computers, including those created by agent sessions
+    #[command(after_help = examples!(
+        "computer list",
+        "computer list --all",
+        "computer list --format json",
+    ))]
     List {
         /// Include all computers regardless of status
         #[arg(long)]
         all: bool,
+        /// Show a table or a JSON array of computer records
+        #[arg(long, value_enum, default_value = "human")]
+        format: ShowFormat,
     },
     /// Show a computer by full UUID or unique prefix
+    #[command(after_help = examples!(
+        "computer show 1a2b3c4d",
+        "computer show 1a2b3c4d --format json",
+    ))]
     Show {
         id: String,
         #[arg(long, value_enum, default_value = "human")]
         format: ShowFormat,
     },
     /// Terminate a computer and end any attached sessions
+    #[command(after_help = examples!(
+        "computer terminate 1a2b3c4d",
+        "computer terminate 1a2b3c4d --yes",
+    ))]
     Terminate {
         id: String,
         /// Skip the confirmation prompt
@@ -720,7 +764,9 @@ impl Api {
             bail!("not signed in or session expired; run `magic login` for this server");
         }
         if !status.is_success() {
-            bail!("server returned {status}: {}", response.text().await?);
+            let body = response.text().await?;
+            let message = computer_output::server_error(&body);
+            bail!("server returned {status}: {message}");
         }
         model_catalog::observe(self, response.headers());
         Ok(response.json().await?)
@@ -732,7 +778,7 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 fn validate_id(id: &str) -> Result<()> {
     anyhow::ensure!(
         !id.is_empty() && id.len() <= 36 && id.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-'),
-        "expected a sandbox UUID or hexadecimal prefix"
+        "expected a computer ID or unique hexadecimal prefix"
     );
     Ok(())
 }
@@ -744,27 +790,6 @@ fn table_cell(value: &str, width: usize) -> String {
         cell.push_str("...");
     }
     cell
-}
-fn sandbox_image(record: &Value) -> &str {
-    text(record, "template").trim_prefix("image:")
-}
-fn print_list(items: &[Value]) {
-    println!(
-        "{:<36} | {:<12} | {:<20} | {:<16} | created",
-        "id", "state", "notes", "image"
-    );
-    for item in items {
-        println!(
-            "{:<36} | {:<12} | {:<20} | {:<16} | {}",
-            text(item, "id"),
-            text(item, "status"),
-            table_cell(text(item, "notes"), 20),
-            table_cell(sandbox_image(item), 16),
-            text(item, "created_at")
-                .get(..19)
-                .unwrap_or_else(|| text(item, "created_at"))
-        );
-    }
 }
 
 #[tokio::main]
@@ -1070,7 +1095,7 @@ async fn run(mut cli: Cli) -> Result<()> {
             let standalone = api.standalone();
             anyhow::ensure!(
                 !standalone || (model.is_none() && pi_connection.is_none()),
-                "standalone sandboxes use the agent's own inference; omit --model and --pi-connection"
+                "standalone computers use the agent's own inference. Omit --model and --pi-connection"
             );
             anyhow::ensure!(
                 standalone || image.is_some() || (provider.is_none() && notes.is_none()),
@@ -1107,7 +1132,7 @@ async fn run(mut cli: Cli) -> Result<()> {
             if let Some(binding) = secret_binding {
                 anyhow::ensure!(
                     route == "v1/sandboxes",
-                    "secret bindings require a sandbox launch"
+                    "secret bindings require --image on this server"
                 );
                 body["secret_binding"] = json!(binding);
             }
@@ -1120,9 +1145,9 @@ async fn run(mut cli: Cli) -> Result<()> {
             let result = api.request(Method::POST, route, Some(body)).await?;
             let id = text(&result, "id");
             uuid::Uuid::parse_str(id)
-                .context("sandbox creation response did not contain a valid sandbox ID")?;
+                .context("creation response did not contain a valid computer ID")?;
             if std::io::stdout().is_terminal() {
-                eprintln!("Sandbox {id} created successfully");
+                eprintln!("Computer {id} created");
             }
             println!("{id}");
         }
@@ -1138,7 +1163,7 @@ async fn run(mut cli: Cli) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&result)?);
             anyhow::ensure!(
                 result["exit_code"] == 0 && result["timed_out"] != true,
-                "sandbox command failed or timed out"
+                "command failed or timed out on the computer"
             );
         }
         ComputerCommands::Ssh { id } => {
@@ -1153,61 +1178,26 @@ async fn run(mut cli: Cli) -> Result<()> {
             source,
             destination,
         } => sandbox_cp::run(&api, &source, destination.as_deref()).await?,
-        ComputerCommands::List { all } => {
-            let result = api.request(Method::GET, "v1/sandboxes", None).await?;
-            let items: Vec<_> = result
-                .as_array()
-                .context("invalid sandbox list")?
-                .iter()
-                .filter(|s| all || s["status"] == "running")
-                .cloned()
-                .collect();
-            print_list(&items);
+        ComputerCommands::List { all, format } => {
+            let mut result = api.request(Method::GET, "v1/sandboxes", None).await?;
+            let records = result.as_array_mut().context("invalid computer list")?;
+            computer_output::list(records, all, format)?;
         }
         ComputerCommands::Show { id, format } => {
             validate_id(&id)?;
             let result = api
                 .request(Method::GET, &format!("v1/sandboxes/{id}"), None)
                 .await?;
-            match format {
-                ShowFormat::Json => println!("{}", serde_json::to_string_pretty(&result)?),
-                ShowFormat::Human => {
-                    for key in [
-                        "id",
-                        "provider_id",
-                        "status",
-                        "image",
-                        "notes",
-                        "created_at",
-                    ] {
-                        let value = if key == "image" {
-                            sandbox_image(&result)
-                        } else {
-                            text(&result, key)
-                        };
-                        println!("{key:<12} {value}");
-                    }
-                    for key in [
-                        "runtime_state",
-                        "runtime_checked_at",
-                        "runtime_error",
-                        "shutdown_reason",
-                    ] {
-                        if !result[key].is_null() {
-                            println!("{key:<18} {}", text(&result, key));
-                        }
-                    }
-                }
-            }
+            computer_output::show(result, format)?;
         }
         ComputerCommands::Terminate { id, yes } => {
             validate_id(&id)?;
             if !yes {
                 anyhow::ensure!(
                     std::io::stdin().is_terminal(),
-                    "sandbox termination requires confirmation; use --yes in scripts"
+                    "terminating a computer requires confirmation. Use --yes in scripts"
                 );
-                if !confirm_sandbox_termination(
+                if !confirm_computer_termination(
                     &mut std::io::stdin().lock(),
                     &mut std::io::stderr().lock(),
                 )? {
@@ -1223,7 +1213,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                 )
                 .await?;
             if std::io::stdout().is_terminal() {
-                println!("{}", sandbox_termination_message(&result));
+                println!("{}", computer_termination_message(&result));
             } else {
                 println!("{}", text(&result, "id"));
             }
@@ -1232,26 +1222,23 @@ async fn run(mut cli: Cli) -> Result<()> {
     Ok(())
 }
 
-fn sandbox_termination_message(result: &Value) -> String {
+fn computer_termination_message(result: &Value) -> String {
     let action = if result["status"] == "ended" {
         "Terminated"
     } else {
         "Termination queued for"
     };
     let id = text(result, "id");
-    match text(result, "provider_id") {
-        "" => format!("{action} sandbox {id}"),
-        provider_id => format!("{action} sandbox {id} ({provider_id})"),
-    }
+    format!("{action} computer {id}")
 }
 
-fn confirm_sandbox_termination(
+fn confirm_computer_termination(
     input: &mut impl std::io::BufRead,
     output: &mut impl Write,
 ) -> Result<bool> {
     write!(
         output,
-        "Are you sure you want to terminate this sandbox? [y/N] "
+        "Are you sure you want to terminate this computer? [y/N] "
     )?;
     output.flush()?;
     let mut answer = String::new();
@@ -1260,6 +1247,31 @@ fn confirm_sandbox_termination(
         answer.trim().to_ascii_lowercase().as_str(),
         "y" | "yes"
     ))
+}
+
+#[cfg(test)]
+#[test]
+fn computer_and_pi_help_examples_use_supported_commands_without_paths() {
+    let cli = Cli::command();
+    for group in ["computer", "pi"] {
+        let parent = cli.find_subcommand(group).unwrap();
+        let visible = parent.get_subcommands().filter(|cmd| !cmd.is_hide_set());
+        for cmd in std::iter::once(parent).chain(visible) {
+            let help = cmd.clone().render_long_help().to_string();
+            let (_, examples) = help.split_once("Examples:\n").expect(&help);
+            assert!(!examples.trim().is_empty(), "{help}");
+            for line in examples.lines() {
+                let line = line.trim();
+                assert!(line.starts_with(&format!("magic {group} ")), "{line}");
+                assert!(
+                    !line.contains(['/', '\\']) && !line.contains("--provider"),
+                    "{line}"
+                );
+                let args = line.split_ascii_whitespace().take_while(|arg| *arg != "|");
+                Cli::try_parse_from(args).unwrap_or_else(|error| panic!("{line}: {error}"));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1394,32 +1406,23 @@ fn provider_install_accepts_one_source_and_rejects_the_retired_command() {
 
 #[cfg(test)]
 #[test]
-fn sandbox_termination_message_omits_empty_provider_id() {
+fn computer_termination_message_only_shows_the_computer_id() {
     let id = "11111111-1111-4111-8111-111111111111";
     for (status, expected) in [
-        ("ended", format!("Terminated sandbox {id}")),
+        ("ended", format!("Terminated computer {id}")),
         (
             "terminating",
-            format!("Termination queued for sandbox {id}"),
+            format!("Termination queued for computer {id}"),
         ),
     ] {
-        let mut result = json!({"id": id, "status": status});
-        assert_eq!(sandbox_termination_message(&result), expected);
-
-        result["provider_id"] = json!("");
-        assert_eq!(sandbox_termination_message(&result), expected);
-
-        result["provider_id"] = json!("provider-sandbox-1");
-        assert_eq!(
-            sandbox_termination_message(&result),
-            format!("{expected} (provider-sandbox-1)")
-        );
+        let result = json!({"id": id, "status": status, "provider_id": "native-id-1"});
+        assert_eq!(computer_termination_message(&result), expected);
     }
 }
 
 #[cfg(test)]
 #[test]
-fn sandbox_termination_requires_an_explicit_yes() {
+fn computer_termination_requires_an_explicit_yes() {
     for (answer, expected) in [
         ("y\n", true),
         (" YES \n", true),
@@ -1430,12 +1433,12 @@ fn sandbox_termination_requires_an_explicit_yes() {
     ] {
         let mut output = Vec::new();
         assert_eq!(
-            confirm_sandbox_termination(&mut answer.as_bytes(), &mut output).unwrap(),
+            confirm_computer_termination(&mut answer.as_bytes(), &mut output).unwrap(),
             expected
         );
         assert_eq!(
             output,
-            b"Are you sure you want to terminate this sandbox? [y/N] "
+            b"Are you sure you want to terminate this computer? [y/N] "
         );
     }
 }

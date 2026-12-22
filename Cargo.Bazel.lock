@@ -1,5 +1,5 @@
 {
-  "checksum": "65c5fa03b49aea24576f808b75e954f235c53a4472fa1ab6e789a9a52ee82ebd",
+  "checksum": "ce3d743528275aa983b3b8169acfd25a689683d13dd0eeea4afc9911bc72653d",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -9074,7 +9074,7 @@
       ],
       "version": "0.1.0"
     },
-    "magicmtn-cli 1.5.0": {
+    "magicmtn-cli 2.0.0": {
       "common_attrs": {
         "deps": [
           {
@@ -9084,6 +9084,10 @@
           {
             "id": "base64 0.22.1",
             "target": "base64"
+          },
+          {
+            "id": "chrono 0.4.45",
+            "target": "chrono"
           },
           {
             "id": "clap 4.6.7",
@@ -9177,7 +9181,7 @@
       "name": "magicmtn-cli",
       "repository": null,
       "targets": [],
-      "version": "1.5.0"
+      "version": "2.0.0"
     },
     "magicmtn-contracts 0.1.0": {
       "common_attrs": {
@@ -22157,7 +22161,7 @@
   "workspace_members": {
     "magicmtn-assets 0.1.0": "assets",
     "magicmtn-auth 0.1.0": "auth",
-    "magicmtn-cli 1.5.0": "cli",
+    "magicmtn-cli 2.0.0": "cli",
     "magicmtn-contracts 0.1.0": "core/contracts",
     "magicmtn-engine 0.1.0": "core",
     "magicmtn-local 0.1.0": "local",

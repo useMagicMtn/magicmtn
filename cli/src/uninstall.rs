@@ -232,7 +232,7 @@ pub(crate) async fn run(server: &str) -> Result<()> {
         installation.pi_extension.display(),
         installation.opencode_extension.display()
     );
-    println!("Shared PATH entries, other Pi extensions, and your sandboxes are kept.");
+    println!("Shared PATH entries, other Pi extensions, and your MagicMtn computers are kept.");
     let mut terminal = fs::OpenOptions::new()
         .read(true)
         .write(true)

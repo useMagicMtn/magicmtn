@@ -33,14 +33,15 @@ async fn remote(api: &Api, id: Uuid, operation: Value) -> Result<Value> {
     )?;
     ensure!(
         !result.timed_out && !result.truncated && result.exit_code == Some(0),
-        "sandbox file transfer failed: {}",
+        "file transfer failed: {}",
         if result.stderr.is_empty() {
             "execution timed out or returned an incomplete result"
         } else {
             &result.stderr
         }
     );
-    serde_json::from_str(&result.stdout).context("invalid sandbox file transfer response")
+    serde_json::from_str(&result.stdout)
+        .context("computer returned an invalid file transfer response")
 }
 
 pub(crate) async fn run(api: &Api, source: &str, destination: Option<&Path>) -> Result<()> {
@@ -70,11 +71,10 @@ async fn download(api: &Api, id: &str, path: &str, destination: Option<&Path>) -
     } else {
         destination.to_path_buf()
     };
-    let sandbox = api
+    let computer = api
         .request(Method::GET, &format!("v1/sandboxes/{id}"), None)
         .await?;
-    let id: Uuid =
-        serde_json::from_value(sandbox["id"].clone()).context("invalid sandbox identity")?;
+    let id: Uuid = serde_json::from_value(computer["id"].clone()).context("invalid computer ID")?;
     #[derive(Deserialize)]
     struct Download {
         size: u64,
@@ -146,11 +146,10 @@ async fn upload(api: &Api, id: &str, path: &Path) -> Result<()> {
         .file_name()
         .and_then(|name| name.to_str())
         .context("source filename must be valid UTF-8")?;
-    let sandbox = api
+    let computer = api
         .request(Method::GET, &format!("v1/sandboxes/{id}"), None)
         .await?;
-    let id: Uuid =
-        serde_json::from_value(sandbox["id"].clone()).context("invalid sandbox identity")?;
+    let id: Uuid = serde_json::from_value(computer["id"].clone()).context("invalid computer ID")?;
     let upload: Upload =
         serde_json::from_value(remote(api, id, json!({"action":"begin","name":name})).await?)?;
     let result = copy(api, id, &mut file, &metadata, &upload).await;
@@ -202,7 +201,7 @@ async fn copy(
         offset += count as u64;
         ensure!(
             response["offset"] == offset,
-            "sandbox acknowledged a different upload offset"
+            "computer acknowledged a different upload offset"
         );
         checksum.update(&buffer[..count]);
     }
@@ -225,7 +224,7 @@ async fn copy(
     .await?;
     ensure!(
         response["copied"] == true,
-        "sandbox did not confirm the file copy"
+        "computer did not confirm the file copy"
     );
     Ok(())
 }

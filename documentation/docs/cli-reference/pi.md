@@ -50,7 +50,7 @@ An interactive terminal is required. Press **Ctrl+]** to disconnect while leavin
 
 ## stop
 
-Stop the agent without deleting its sandbox:
+Stop Pi and keep the workspace’s computer.
 
 ```sh
 magic pi stop <ID>
@@ -66,7 +66,7 @@ magic pi restart <ID>
 
 ## terminate
 
-Terminate a workspace and delete its sandbox:
+Terminate the workspace and delete its computer.
 
 ```sh
 magic pi terminate <ID>

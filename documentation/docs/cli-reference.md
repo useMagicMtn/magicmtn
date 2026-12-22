@@ -42,4 +42,4 @@ While a server is running locally, [`magic login`](cli-reference/login.md) opens
 
 Choose one flag per command. Before you select a server, `MAGICMTN_SERVER_URL` supplies the default for commands such as `magic computer list`. A saved selection takes precedence. Developer Cloud servers and their logins run independently of this selection.
 
-The local server supports sandbox creation, execution, shell access, file transfer, inspection, and termination. In local mode, Pi runs on your computer with its own model credentials and MagicMtn sandbox tools. Use the local Web UI to browse the MCP Catalog and edit templates. Cloud provides managed agent workspaces, account inference, and gateway connections.
+With the local server, you can create and inspect computers, run commands, open shells, transfer files, and terminate computers. Pi runs on the host with its own model credentials and uses MagicMtn tools to work on those computers. Use the local Web UI to browse the MCP Catalog and edit templates. Cloud provides managed agent workspaces, account inference, and gateway connections.

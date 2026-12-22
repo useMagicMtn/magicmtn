@@ -18,7 +18,7 @@ test("new asks only for backend and attaches managed Pi using the prepared defau
   };
   const ctx = { ui: { select: async (title, items) => { menus.push({title,items}); return "apple-container"; } } };
   await localMenu("new", ctx, request, async (_ctx,args) => terminals.push(args));
-  assert.deepEqual(menus, [{title:"Sandbox backend",items:["modal","apple-container"]}]);
+  assert.deepEqual(menus, [{title:"Computer provider",items:["modal","apple-container"]}]);
   assert.deepEqual(calls.at(-1), ["--local","pi","local-create","--provider","apple-container","--model","model-id"]);
   assert.deepEqual(terminals, [["--local","pi","attach","session-id"]]);
 });
@@ -51,7 +51,7 @@ test("view resumes a stopped session with its saved conversation", async () => {
   const calls=[],terminals=[];
   const session={id:"session-id",status:"stopped",provider:"modal",desired:"stopped"};
   const request=async (args) => {calls.push(args);return args[2]==="list" ? {workspaces:[session]} : session;};
-  const choices=["session-id · modal · stopped","Resume"];
+  const choices=["session-id · stopped","Resume"];
   await localMenu("view",{ui:{select:async () => choices.shift()}},request,async (_ctx,args) => terminals.push(args));
   assert.deepEqual(calls.slice(1),[["--local","pi","status","session-id"],["--local","pi","restart","session-id"]]);
   assert.deepEqual(terminals,[["--local","pi","attach","session-id"]]);

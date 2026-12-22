@@ -142,7 +142,7 @@ pub(crate) fn local_provider() -> Result<&'static str> {
     match std::env::consts::OS {
         "macos" => Ok("apple-container"),
         "linux" => Ok("firecracker"),
-        _ => bail!("local sandboxes require macOS or Linux"),
+        _ => bail!("local computers require a macOS or Linux host"),
     }
 }
 

@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import uuid
 
@@ -205,32 +206,118 @@ class WorkspaceCommandsTest(unittest.TestCase):
         (sdk / "agents.py").write_text("raise RuntimeError('invalid project')\n")
         self.assertIn("invalid project", self.command(*args, success=False))
 
-    def test_terminal_confirmation_precedes_termination(self):
-        def interactive(*args, answer=None):
-            master, slave = pty.openpty()
-            try:
-                if answer:
-                    os.write(master, answer)
-                result = subprocess.run([self.binary, "--server-url", self.origin, *args],
-                                        env=self.env, stdin=slave, stdout=slave, stderr=slave, timeout=10)
-                output = bytearray()
-                while select.select([master], [], [], 0)[0]:
-                    output.extend(os.read(master, 8192))
-                self.assertEqual(result.returncode, 0, output)
-                return output.decode()
-            finally:
-                os.close(master)
-                os.close(slave)
+    def interactive(self, *args, answer=None):
+        master, slave = pty.openpty()
+        try:
+            if answer:
+                os.write(master, answer)
+            result = subprocess.run([self.binary, "--server-url", self.origin, *args],
+                                    env=self.env, stdin=slave, stdout=slave, stderr=slave, timeout=10)
+            output = bytearray()
+            while select.select([master], [], [], 0)[0]:
+                output.extend(os.read(master, 8192))
+            self.assertEqual(result.returncode, 0, output)
+            return output.decode()
+        finally:
+            os.close(master)
+            os.close(slave)
 
+    def test_computer_list_compacts_only_terminal_output(self):
+        running = {"id": "1a2b3c4d-1111-4111-8111-111111111111", "status": "running",
+                   "notes": "my-dev", "template": "image:registry.example.test/team/canonical@sha256:abc",
+                   "create_time_ms": int(time.time() * 1000) - 150_000, "created_at": "2026-12-01T01:02:03Z"}
+        records = self.server.responses["/v1/sandboxes"] = [running]
+        self.assertEqual(self.interactive("computer", "list").splitlines(), [
+            "ID        STATE    NOTES   IMAGE      AGE",
+            "1a2b3c4d  running  my-dev  canonical  2m",
+        ])
+        piped = self.command("computer", "list")
+        self.assertEqual(self.command("computer", "list", "--format", "human"), piped)
+        self.assertIn(running["id"], piped)
+        self.assertIn("2026-12-01T01:02:03", piped)
+
+        # Even a hidden computer can make an eight-character prefix ambiguous.
+        records.append({"id": "1a2b3c4d-2222-4222-8222-222222222222", "status": "ended"})
+        active = self.interactive("computer", "list")
+        self.assertIn("1a2b3c4d-1  running", active)
+        self.assertNotIn("ended", active)
+        self.assertIn("1a2b3c4d-2  ended", self.interactive("computer", "list", "--all"))
+
+    def test_computer_list_json_preserves_full_values_and_filters_by_status(self):
+        running = {"id": self.workspace, "status": "running", "notes": "a note longer than the table cell",
+                   "template": "image:registry.example.test/team/canonical@sha256:abc",
+                   "created_at": "2026-12-01T01:02:03.123Z", "metadata": {"project": "example"}}
+        ended = {"id": self.other, "status": "ended", "shutdown_reason": "expired"}
+        self.server.responses["/v1/sandboxes"] = [ended, running]
+        args = ("computer", "list", "--format", "json")
+        self.assertEqual(self.call(*args), [running])
+        self.assertEqual(json.loads(self.interactive(*args)), [running])
+        self.assertEqual(self.call(*args, "--all"), [ended, running])
+        self.server.responses["/v1/sandboxes"] = [ended]
+        self.assertEqual(self.call(*args), [])
+
+    def test_computer_show_terminal_details(self):
+        prefix = self.workspace[:8]
+        record = {"id": self.workspace, "status": "running", "notes": "my-dev",
+                  "template": "image:registry.example.test/team/canonical:dev@sha256:abc",
+                  "create_time_ms": int(time.time() * 1000) - 150_000,
+                  "provider_id": "fixture-engine-123", "runtime_state": "ready",
+                  "metadata": {"_magicmtn_connection": {"pin": {"name": "fixture-engine"}}}}
+        self.server.responses[f"/v1/sandboxes/{prefix}"] = record
+        args = ("computer", "show", prefix)
+        self.assertEqual(self.interactive(*args).splitlines(), [
+            f"ID      {self.workspace}",
+            "Status  running",
+            "Notes   my-dev",
+            "Image   canonical:dev",
+            "Age     2m",
+        ])
+        record.update(status="ended", notes="", template=None, create_time_ms=None,
+                      runtime_error="disk full", shutdown_reason="runtime_missing")
+        self.assertEqual(self.interactive(*args, "--format", "human").splitlines(), [
+            f"ID         {self.workspace}",
+            "Status     ended",
+            "Error      disk full",
+            "Shut down  runtime_missing",
+        ])
+        record.update(runtime_error=None, shutdown_reason="sandbox_ttl_expired")
+        self.assertIn("Shut down  computer lifetime expired", self.interactive(*args))
+        self.assertEqual(self.call(*args, "--format", "json")["shutdown_reason"], "sandbox_ttl_expired")
+        record.update(status="failed", runtime_error=None, shutdown_reason=None,
+                      failure_reason="image unavailable")
+        self.assertIn("Error   image unavailable", self.interactive(*args))
+
+    def test_computer_outputs_omit_provider_details(self):
+        path = "/v1/sandboxes"
+        record = {"id": self.workspace, "status": "running", "provider_id": "fixture-engine-123",
+                  "runtime_error": "Fixture-Engine failed to start",
+                  "metadata": {"project": "example", "provider": "fixture-engine",
+                               "_magicmtn_provider": {"name": "fixture-engine"},
+                               "_magicmtn_connection": {"pin": {"name": "fixture-engine"},
+                                                        "connection_ref": "connection:self-fixture-engine"}}}
+        self.server.responses[path] = [record]
+        self.server.responses[f"{path}/{self.workspace}"] = record
+        expected = {"id": self.workspace, "status": "running", "metadata": {"project": "example"},
+                    "runtime_error": "[provider] failed to start"}
+        show = ("computer", "show", self.workspace)
+        for output in (self.command, self.interactive):
+            self.assertEqual(json.loads(output(*show, "--format", "json")), expected)
+            self.assertEqual(json.loads(output("computer", "list", "--format", "json")), [expected])
+            details = output(*show)
+            self.assertNotIn("fixture-engine", details.lower())
+            self.assertNotIn("provider_id", details)
+            self.assertIn("failed to start", details)
+
+    def test_terminal_confirmation_precedes_termination(self):
         path = "/v1/sandboxes"
         route = f"{path}/{self.workspace}/terminate"
         self.server.responses[path] = {"id": self.workspace}
         self.server.responses[route] = {"id": self.workspace, "status": "ended"}
-        self.assertIn("created successfully", interactive("computer", "new", "--image", "example:1"))
+        self.assertIn(f"Computer {self.workspace} created", self.interactive("computer", "new", "--image", "example:1"))
         terminate = ("computer", "terminate", self.workspace)
-        self.assertIn("Termination cancelled", interactive(*terminate, answer=b"\n"))
+        self.assertIn("Termination cancelled", self.interactive(*terminate, answer=b"\n"))
         self.assertNotIn(route, [call[1] for call in self.server.calls])
-        self.assertIn(f"Terminated sandbox {self.workspace}", interactive(*terminate, answer=b"yes\n"))
+        self.assertIn(f"Terminated computer {self.workspace}", self.interactive(*terminate, answer=b"yes\n"))
         self.assertEqual(self.server.calls[-1][:2], ("POST", route))
 
     def test_local_dashboard_rejects_untrusted_links_and_server_addresses(self):
@@ -280,7 +367,7 @@ class WorkspaceCommandsTest(unittest.TestCase):
         self.server.responses[route] = machine
         self.assertEqual(self.call("computer", "show", self.workspace, "--format", "json"), machine)
         self.assertIn("ready", self.command("computer", "show", self.workspace))
-        self.command("computer", "show", "bad/id", success=False)
+        self.assertIn("expected a computer ID", self.command("computer", "show", "bad/id", success=False))
         self.server.responses[route + "/exec"] = {"exit_code": 0, "timed_out": True}
         self.assertIn("timed out", self.command("computer", "exec", self.workspace, "pwd", success=False))
         self.server.responses[route + "/terminate"] = machine
@@ -295,6 +382,9 @@ class WorkspaceCommandsTest(unittest.TestCase):
                                       path + "/abc/exec": {"exit_code": 0, "timed_out": True}})
         tools = self.call("mcp", "tools")
         self.assertIn("sandbox_create", [tool["name"] for tool in tools])
+        for tool in tools:
+            self.assertIn("computer", tool["description"].lower())
+            self.assertNotIn("sandbox", tool["description"].lower())
         for name, arguments in [("sandbox_list", {}), ("sandbox_show", {"id": "abc"}),
                                 ("sandbox_terminate", {"id": "abc"}),
                                 ("sandbox_create", {"network": {"internet": "restricted"}})]:
@@ -374,7 +464,7 @@ class WorkspaceCommandsTest(unittest.TestCase):
             "connection_id": self.connection, "pin": {"name": "fixture"}}}}
         self.server.responses["/v1/sandboxes"] = [machine]
         args = ("provider", "uninstall", "fixture")
-        self.assertIn("still required", self.command(*args, success=False))
+        self.assertIn("still required by a local computer", self.command(*args, success=False))
         self.assertTrue(release.exists())
         machine["status"] = "ended"
         self.assertIn("Uninstalled fixture", self.command(*args))

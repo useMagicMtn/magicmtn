@@ -34,13 +34,13 @@ import fs from 'node:fs';
 let args=process.argv.slice(2);fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(args)+'\\n');
 if(args[0]==='--local')args=args.slice(1);
 let result;
-if(args[0]==='mcp' && args[1]==='tools')result=[{name:'sandbox_list',description:'List local sandboxes',inputSchema:{type:'object',properties:{}}},{name:'sandbox_create',description:'Create local sandbox',inputSchema:{type:'object',properties:{image:{type:'string'}}}}];
+if(args[0]==='mcp' && args[1]==='tools')result=[{name:'sandbox_list',description:'List local computers',inputSchema:{type:'object',properties:{}}},{name:'sandbox_create',description:'Create local computer',inputSchema:{type:'object',properties:{image:{type:'string'}}}}];
 if(args[0]==='mcp' && args[1]==='call'){const input=JSON.parse(fs.readFileSync(0,'utf8'));const value=args[2]==='sandbox_list'?JSON.parse(fs.readFileSync(${JSON.stringify(workspacesPath)},'utf8')):${JSON.stringify(workspace)};result={content:[{type:'text',text:JSON.stringify(value)}],details:{}};}
 if(args[1]==='attach'){
   if(${interruptAttach})process.kill(process.pid,'SIGTERM');
   if(${failAttach}){
     console.error('Connecting workspace…');
-    console.error('Error: server returned 400 Bad Request: sandbox is not available');
+    console.error('Error: server returned 400 Bad Request: computer is not available');
     process.exit(1);
   }
   process.exit(0);
@@ -201,7 +201,7 @@ test("Left from termination confirmation returns to sandbox actions, then to the
   f.choices.push(0, 1, "<left>", "<left>", undefined);
   await f.command.handler("view", f.ctx);
   assert.deepEqual(f.menus[3].items, ["Resume", "Terminate", "Stop agent", "Restart agent"]);
-  assert.equal(f.menus[4].title, "Sandboxes");
+  assert.equal(f.menus[4].title, "Computers");
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "list"], ["pi", "list"]]);
 });
 test("signed-out menu directs users to the CLI without opening a picker", async (t) => {
@@ -294,7 +294,7 @@ test("an attach rejected by the server shows the CLI error after restoring Pi", 
   assert.deepEqual(f.terminalEvents, ["stop", "start"]);
   assert.deepEqual(f.calls().at(-1), ["pi", "attach", workspace.id]);
   assert.deepEqual(f.notices.at(-1), {
-    message: `Could not connect to workspace ${workspace.id}. server returned 400 Bad Request: sandbox is not available`,
+    message: `Could not connect to workspace ${workspace.id}. server returned 400 Bad Request: computer is not available`,
     type: "error",
   });
 });
@@ -393,7 +393,7 @@ test("terminating one sandbox refreshes the list and preserves other sandboxes",
   f.choices.push(0, 1, 1, undefined);
   await f.command.handler("view", f.ctx);
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "list"], ["pi", "terminate", workspace.id], ["pi", "list"]]);
-  assert.equal(f.menus.at(-1).title, "Sandboxes");
+  assert.equal(f.menus.at(-1).title, "Computers");
   assert.equal(f.menus.at(-1).items.length, 1);
   assert.match(f.menus.at(-1).rendered, /711189e2/);
 });
@@ -501,6 +501,7 @@ test("local startup keeps Pi's own model and loads sandbox tools without Cloud c
   assert.deepEqual(f.calls(), [["pi","account"],["--local","mcp","tools"]]);
   assert.match(f.statuses.get("magicmtn"), /Local/);
   assert.ok(f.tools.has("magic_sandbox_list"));
+  assert.equal(f.tools.get("magic_sandbox_list").label, "computer list");
   assert.deepEqual(f.notices, []);
   await f.tools.get("magic_sandbox_list").execute("tool-id", {});
   assert.deepEqual(f.calls().at(-1), ["--local","mcp","call","sandbox_list"]);
@@ -519,7 +520,7 @@ test("View computers lists local managed sessions", async (t) => {
   f.choices.push(1);
   await f.command.handler("", f.ctx);
   assert.deepEqual(f.menus[0].items, ["New computer", "View computers", "Default model"]);
-  assert.deepEqual(f.menus[1].items, [`${workspace.id} · exe · running`]);
+  assert.deepEqual(f.menus[1].items, [`${workspace.id} · running`]);
   assert.deepEqual(f.calls().at(-1), ["--local", "pi", "list"]);
 });
 

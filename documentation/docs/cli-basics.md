@@ -73,7 +73,7 @@ A native Windows binary is not available yet. In WSL with a supported Linux dist
 
 ## Run locally
 
-Follow the [local server setup](cli-reference/server.md) to run sandboxes through providers installed on your machine. Starting the server selects your local installation for subsequent commands. In another terminal, list its computers:
+Follow the [local server setup](cli-reference/server.md) to run computers through providers installed on your host. Starting the server selects your local installation for subsequent commands. In another terminal, list its computers:
 
 ```sh
 magic computer list
@@ -109,17 +109,17 @@ If you belong to an organization, the CLI uses it automatically. Otherwise, it u
 magic logout
 ```
 
-With Cloud selected, this revokes your CLI session and removes its saved credentials from this computer. See [logout](cli-reference/logout.md) for the effect on a server host.
+With Cloud selected, this revokes your CLI session and removes its saved credentials from the host. See [logout](cli-reference/logout.md) for the effect on a server host.
 
 ## MCP
 
-Connect an MCP client to your selected deployment's sandbox tools with `magic mcp serve`. Start your local server or sign in to Cloud before connecting the client. See the [MCP command reference](cli-reference/mcp.md) for client setup.
+Connect an MCP client to your selected deployment's computer tools with `magic mcp serve`. Start your local server or sign in to Cloud before connecting the client. See the [MCP command reference](cli-reference/mcp.md) for client setup.
 
-## Cloud sandboxes {#sandbox}
+## Cloud computers {#sandbox}
 
-### Create a sandbox
+### Create a computer {#create-a-sandbox}
 
-Create a managed sandbox using your configured backend:
+Create a managed computer with your current settings.
 
 ```sh
 magic computer new
@@ -127,44 +127,46 @@ magic computer new
 
 ### Copy a file
 
-Use the sandbox ID returned when you created it:
+Set `ID` to the computer ID returned by `magic computer new` and `LOCAL_FILE` to the file you want to upload.
 
 ```sh
-magic computer cp <sandbox-id> ./report.csv
+magic computer cp "$ID" \
+  "$LOCAL_FILE"
 ```
 
-The file is copied to the sandbox's working directory, `/computer` on current MagicMtn Canonical images. An existing file with the same name is replaced.
+The file keeps its name in the computer’s working directory and replaces any file with the same name.
 
-Download a file from the sandbox to your current directory:
+To download a file, set `REMOTE_FILE` to its location on the computer.
 
 ```sh
-magic computer cp <sandbox-id>:/computer/results.csv
+magic computer cp \
+  "$ID:$REMOTE_FILE"
 ```
 
-This saves `./results.csv`. Add a local destination to choose another filename or directory.
+The file keeps its name in your current directory. Add a local destination to choose another filename or directory.
 
 ### Open a shell
 
-List your sandboxes, then connect using a full ID or unique prefix:
+List your computers, then set `ID` to a full ID or unique prefix to connect.
 
 ```sh
 magic computer list
-magic computer ssh <id>
+magic computer ssh "$ID"
 ```
 
-Press **Ctrl+]** to disconnect and leave the shell running. Run the same command to reconnect. Type `exit` to close the shell without stopping the sandbox.
+Press **Ctrl+]** to disconnect and leave the shell running. Run the same command to reconnect. Type `exit` to close the shell without stopping the computer.
 
-### Terminate a sandbox
+### Terminate a computer {#terminate-a-sandbox}
 
-Terminate a sandbox and end its attached sessions:
+Terminating a computer ends its attached sessions.
 
 ```sh
-magic computer terminate <id>
+magic computer terminate "$ID"
 ```
 
-Enter `y` to confirm or press Enter to cancel. Save any files you need before terminating the sandbox.
+Enter `y` to confirm or press Enter to cancel. Save any files you need before terminating the computer.
 
-See the [computer command reference](cli-reference/computer.md) for custom images, sandbox requirements, and scripting options.
+See the [computer command reference](cli-reference/computer.md) for custom images, computer requirements, and scripting options.
 
 ## Completion
 
@@ -204,7 +206,7 @@ On Linux, install Firecracker:
 magic provider install firecracker
 ```
 
-To remove a provider, clean up its local sandboxes and stop its runner first:
+To remove a provider, terminate its local computers and stop its runner first:
 
 ```sh
 magic provider uninstall apple-container

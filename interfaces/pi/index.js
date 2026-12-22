@@ -67,7 +67,7 @@ export async function connectPiModel(ctx, connect = (value) => magic(["pi", "con
   if (ctx.modelRegistry.isUsingOAuth(model)) {
     throw new Error("Detached OAuth inference needs a gateway account connection. Use an API-key provider for now; your local OAuth credentials will not be copied.");
   }
-  if (!(await ctx.ui.confirm("Connect Pi inference", `Allow MagicMtn's trusted gateway to store your ${model.provider} API key for remote sessions? Real keys stay outside the sandbox. This does not copy your other Pi credentials.`))) {
+  if (!(await ctx.ui.confirm("Connect Pi inference", `Allow MagicMtn's trusted gateway to store the selected model's API key for remote sessions? The key stays outside the managed computer. This does not copy your other Pi credentials.`))) {
     throw new Error("Pi inference connection cancelled");
   }
   const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
@@ -256,7 +256,8 @@ export default function magicmtn(pi) {
       const states = new Map();
       let action = args.trim();
       if (["View sandboxes", "View computers"].includes(action)) action = "view";
-      if (!["", "default", "inference", "Inference only", "new", "New workspace", "New sandbox", "view", "open"].includes(action)) {
+      if (["New sandbox", "New computer"].includes(action)) action = "new";
+      if (!["", "default", "inference", "Inference only", "new", "New workspace", "view", "open"].includes(action)) {
         ctx.ui.notify("Usage: /magic [default|view|new|inference]", "info");
         return;
       }
@@ -321,36 +322,36 @@ export default function magicmtn(pi) {
           }
           let workspace;
           if (["open", "view"].includes(action)) {
-            sandboxes: while (true) {
+            computers: while (true) {
               const { workspaces } = await magic(["pi", "list"]);
               const running = workspaces.filter((w) => ["running", "starting"].includes(w.status));
               if (!running.length) {
                 ctx.ui.notify("No live workspaces. Use /magic new to create one.", "info");
                 return;
               }
-              workspace = await select(ctx, "Sandboxes", running, (w) => `${w.image?.display_name || "MagicMtn Canonical"} · ${w.created_at}`, true, states);
+              workspace = await select(ctx, "Computers", running, (w) => `${w.image?.display_name || "MagicMtn Canonical"} · ${w.created_at}`, true, states);
               if (workspace === BACK) { action = ""; continue navigation; }
               if (!workspace) return;
               while (true) {
-                const selected = await select(ctx, `MagicMtn sandbox ${workspace.id.slice(0, 8)}`,
+                const selected = await select(ctx, `MagicMtn computer ${workspace.id.slice(0, 8)}`,
                   [{ id: "resume", label: "Resume" }, { id: "terminate", label: "Terminate" }, { id: "stop", label: "Stop agent" }, { id: "restart", label: "Restart agent" }], (item) => item.label, false, states);
-                if (selected === BACK) continue sandboxes;
+                if (selected === BACK) continue computers;
                 if (!selected) return;
-                if (selected.id === "resume") break sandboxes;
+                if (selected.id === "resume") break computers;
                 if (["stop", "restart"].includes(selected.id)) {
-                  if (!(await ctx.ui.confirm("MagicMtn agent", `${selected.id === "stop" ? "Stop" : "Restart"} the agent in this sandbox? This may interrupt active work.`))) continue;
+                  if (!(await ctx.ui.confirm("MagicMtn agent", `${selected.id === "stop" ? "Stop" : "Restart"} the agent on this computer? This may interrupt active work.`))) continue;
                   await magic(["pi", selected.id, workspace.id]);
-                  ctx.ui.notify("Command recorded; the sandbox supervisor will acknowledge it on reconnect.", "info");
+                  ctx.ui.notify("Command recorded. The computer will acknowledge it when it reconnects.", "info");
                   continue;
                 }
-                const confirmation = await select(ctx, `Delete sandbox ${workspace.id} and its workspace files?`,
+                const confirmation = await select(ctx, `Delete computer ${workspace.id} and its workspace files?`,
                   [{ id: "cancel", label: "Cancel" }, { id: "terminate", label: "Terminate" }], (item) => item.label, false);
                 if (confirmation === BACK || confirmation?.id === "cancel") continue;
                 if (!confirmation) return;
                 const result = await magic(["pi", "terminate", workspace.id]);
-                ctx.ui.notify(`Sandbox ${workspace.id}: ${result.status}`, "info");
+                ctx.ui.notify(`Computer ${workspace.id} is ${result.status}.`, "info");
                 workspace = undefined;
-                continue sandboxes;
+                continue computers;
               }
             }
           } else if (!["new", "New workspace"].includes(action)) {
@@ -369,7 +370,7 @@ export default function magicmtn(pi) {
             ctx.ui.notify(`Starting workspace with ${catalog.default_image.display_name}…`, "info");
             workspace = await magic(["pi", "create", ...inference]);
           }
-          ctx.ui.notify(`Connecting workspace ${workspace.id}. Ctrl+] returns here; the sandbox stays running.`, "info");
+          ctx.ui.notify(`Connecting to workspace ${workspace.id}. Press Ctrl+] to return here and leave the computer running.`, "info");
           try {
             await terminal(ctx, ["pi", "attach", workspace.id]);
           } finally {

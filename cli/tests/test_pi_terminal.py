@@ -45,7 +45,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             self.server.frames.append(body)
             if self.server.scenario == "denied":
-                self.send_error(403)
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b"sandbox is not available")
                 return
             if self.server.scenario == "retry" and len(self.server.frames) == 1:
                 self.send_error(429)
@@ -66,14 +68,14 @@ class TerminalTest(unittest.TestCase):
     def test_raw_terminal_input_resize_detach_and_restore(self):
         self.run_terminal(["pi", "attach", "2240676a-44f4-4d55-8790-f659af72074a"], "/v1/pi/workspaces/2240676a-44f4-4d55-8790-f659af72074a")
 
-    def test_sandbox_ssh_input_resize_detach_and_restore(self):
+    def test_computer_ssh_input_resize_detach_and_restore(self):
         self.run_terminal(["computer", "ssh", "2240676a"], "/v1/sandboxes/2240676a")
 
     def test_gateway_retries_and_remote_exits_restore_terminal_settings(self):
         for scenario, message in [
             ("retry", b"no longer buffered"),
             ("failed", b"remote terminal exited with status 7"),
-            ("denied", b"terminal disconnected"),
+            ("denied", b"terminal disconnected: computer is not available"),
             ("incomplete", b"incomplete gateway attachment"),
             ("insecure", b"gateway attachment requires HTTPS"),
             ("userinfo", b"invalid gateway URL"),
@@ -131,6 +133,9 @@ class TerminalTest(unittest.TestCase):
                 self.assertEqual(process.wait(timeout=2), 0, output.decode(errors="replace"))
                 self.assertEqual(set(server.paths), {expected_path + "/terminal", expected_path + "/terminal/poll"})
                 self.assertTrue(sent and detached)
+                self.assertIn(b"leave the computer running", output)
+                if command[:2] == ["computer", "ssh"]:
+                    self.assertIn(b"Connecting to computer 2240676a", output)
                 self.assertTrue(any(f["cols"] == 100 and f["rows"] == 32 for f in server.frames))
                 self.assertNotIn(b"\x1b[93;5u", server.received)
                 self.assertEqual(termios.tcgetattr(slave), previous)

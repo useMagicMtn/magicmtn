@@ -337,14 +337,14 @@ impl Service {
         let sandbox = sandboxes::execution_sandbox(&record).map_err(|(_, e)| anyhow::anyhow!(e))?;
         ensure!(
             args.iter().all(|a| a.len() <= 2048),
-            "sandbox transport argument exceeds limit"
+            "computer transport argument exceeds limit"
         );
         let value = self
             .dispatch(
                 &binding,
                 record["metadata"]["_magicmtn_scope"]
                     .as_str()
-                    .context("sandbox scope missing")?,
+                    .context("computer scope missing")?,
                 Operation::SandboxExecBounded {
                     sandbox,
                     command: "python3".into(),
@@ -355,11 +355,11 @@ impl Service {
             )
             .await?;
         let ProviderValue::Exec(result) = value else {
-            bail!("invalid sandbox exec response")
+            bail!("invalid computer exec response")
         };
         ensure!(
             !result.timed_out && !result.truncated && result.exit_code == Some(0),
-            "sandbox session transport failed"
+            "connection to the computer session failed"
         );
         Ok(result.stdout)
     }
@@ -534,12 +534,12 @@ impl Service {
             .db
             .get(id)
             .await?
-            .context("sandbox creation still pending")?;
+            .context("computer creation still pending")?;
         if sandbox["status"] == "ended" {
             sqlx::query("UPDATE local_pi_sessions SET desired='terminated',snapshot=json_set(snapshot,'$.status','terminated','$.exit_code',0) WHERE id=?").bind(id.to_string()).execute(&self.db.pool).await?;
             return Ok(());
         }
-        ensure!(sandbox["status"] == "running", "sandbox is not running");
+        ensure!(sandbox["status"] == "running", "computer is not running");
         if !initialized {
             if desired != "running" {
                 return Ok(());
@@ -798,7 +798,7 @@ async fn create(State(s): State<Service>, Json(body): Json<New>) -> Reply {
         if let Some((prior,provider)) = &existing { ensure!(*prior == model.to_string() && *provider == body.provider,"creation request differs from its saved selection"); }
         ensure!(s.models().await?.iter().any(|entry| entry["id"] == model.to_string()), "select an available provider model");
         let binding = s.db.binding(None,None,&body.provider).await?;
-        ensure!(binding.manifest.capabilities.sandbox_operations.contains(&SandboxOperation::ExecBounded),"sandbox provider needs bounded execution support");
+        ensure!(binding.manifest.capabilities.sandbox_operations.contains(&SandboxOperation::ExecBounded),"the computer must support bounded execution");
         let resource: Option<(Option<Value>,String)> = sqlx::query_as("SELECT deployment,state FROM local_models WHERE id=?").bind(model.to_string()).fetch_optional(&s.db.pool).await?;
         let (deployment,_) = resource.context("select and provision the model first")?;
         if let Some(deployment) = deployment { ensure!(deployment["state"] == "ready","model is not ready"); }

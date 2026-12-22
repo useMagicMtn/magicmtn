@@ -28,7 +28,7 @@ With the local server running and the provider configured:
 magic images prepare canonical --provider modal
 ```
 
-Preparation imports or pulls the image for the provider's platform, validates its sandbox runtime and Pi, and saves the prepared artifact locally. Repeated calls reuse the saved preparation. Create a sandbox with `magic computer new --image canonical --provider modal`.
+Preparation imports or pulls the image for the provider's platform, validates the MagicMtn runtime and Pi, and saves the prepared artifact locally. Repeated calls reuse the saved preparation. Create a computer with `magic computer new --image canonical --provider modal`.
 
 ## Add a custom image
 
@@ -38,4 +38,4 @@ magic images prepare my-dev --provider modal
 magic computer new --image my-dev --provider modal
 ```
 
-Registration resolves the source tag to immutable platform digests. Use a new name for another version. Custom images must be readable from their registry and include Python, Pi, the MagicMtn sandbox runtime, and a writable `/computer` for sandbox user 10001. Preparation validates the image without modifying it or Canonical. Pi's `/magic new` picker offers prepared image and provider combinations. See the [computer command reference](computer.md) for execution options.
+Registration resolves the source tag to immutable platform digests. Use a new name for another version. Custom images must be readable from their registry and include Python, Pi, the MagicMtn runtime, and a writable `/computer` for user 10001. Preparation validates the image without modifying it or Canonical. Pi's `/magic new` picker offers prepared image and provider combinations. See the [computer command reference](computer.md) for execution options.
