@@ -23,6 +23,7 @@
 !runtime/install.sh
 !runtime/harnesses
 !runtime/harnesses/*.py
+!runtime/harnesses/pi-keybindings.json
 **/node_modules
 **/__pycache__
 **/*.pyc

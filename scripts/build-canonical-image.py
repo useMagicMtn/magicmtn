@@ -15,7 +15,11 @@ def run(*args, **kwargs):
 
 def runtime_sources(root):
     runtime = root / "runtime"
-    files = [*sorted(runtime.glob("*.py")), runtime / "requirements.txt", runtime / "context.md", *sorted(runtime.glob("*.js")), runtime / "install.sh", *sorted((runtime / "harnesses").glob("*.py"))]
+    files = [
+        *sorted(runtime.glob("*.py")), runtime / "requirements.txt", runtime / "context.md",
+        *sorted(runtime.glob("*.js")), runtime / "install.sh",
+        *sorted((runtime / "harnesses").glob("*.py")), runtime / "harnesses/pi-keybindings.json",
+    ]
     return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
 
 
