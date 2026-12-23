@@ -1,7 +1,7 @@
 {
   "repository": "ghcr.io/usemagicmtn/canonical",
   "manifests": {
-    "linux/arm64": "sha256:5c9c8db5c03da36497400aeeb8c82d0da42d2a98c2f303f6923abe16df0d0b87",
-    "linux/amd64": "sha256:f4ec3259554663ef7e3e33e4ffe76c404bd9a0ce9e5af403e6d29e987d2684b5"
+    "linux/arm64": "sha256:7d845980b04ef454add99e26144cdabd53a274a4b62ad65d8e71c7d6c6048427",
+    "linux/amd64": "sha256:4b9ec4f7907fc5a7eee416e743fe12901254880565a81af0797e80ebac7b71cf"
   }
 }
