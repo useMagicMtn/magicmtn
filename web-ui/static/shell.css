@@ -1,5 +1,7 @@
 /* Furnace: shared fonts and palette come from furnace.css. */
 :root {
+  color-scheme: dark;
+  --dashboard-width: 1120px;
   --dashboard-font: var(--font-ui);
   --bg: var(--brand-chrome);
   --sidebar: var(--brand-chrome);
@@ -16,6 +18,19 @@
   --sidebar-width: 240px;
   --statusbar-height: 36px;
   --selected: var(--brand-selected);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f1eb;
+  --sidebar: #fbf8f1;
+  --panel: #fffdf8;
+  --line: #d6d8d0;
+  --text: #243949;
+  --muted: #5d6d75;
+  --accent: #6552ad;
+  --accent-ink: #fffdf8;
+  --soft: #e8e2f2;
 }
 
 body { background: var(--bg); background-image: none; font: 14px/1.6 var(--font-ui); }

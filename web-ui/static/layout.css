@@ -1,10 +1,4 @@
 /* Shared dashboard components; type and shell tokens are defined in shell.css. */
-:root {
-  --dashboard-font: "IBM Plex Sans", sans-serif;
-  --dashboard-width: 1120px;
-  --dashboard-border: color-mix(in srgb, var(--line) 65%, var(--muted));
-  --dashboard-radius: 10px;
-}
 body {
   font: 14px/1.65 var(--dashboard-font);
   background-image: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--line) 14%, transparent) 3px 4px);
