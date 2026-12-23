@@ -23,6 +23,10 @@ class PiHarness:
         settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
         settings.update(defaultProvider="magicmtn", defaultModel=model["id"], hideThinkingBlock=True)
         atomic_json(settings_path, settings)
+        keybindings_path = self.directory / "keybindings.json"
+        if not keybindings_path.exists():
+            defaults = pathlib.Path(__file__).with_name("pi-keybindings.json")
+            atomic_json(keybindings_path, json.loads(defaults.read_text()))
         if config.get("workspace_extension"):
             extension = self.directory / "extensions" / "magicmtn-workspace"
             extension.mkdir(parents=True, exist_ok=True)
