@@ -2,7 +2,7 @@
 title: mcp
 ---
 
-Expose sandbox tools to compatible MCP clients.
+Give compatible MCP clients access to your MagicMtn computers.
 
 ## serve
 

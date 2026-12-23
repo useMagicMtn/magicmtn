@@ -46,8 +46,8 @@ export default Plugin.define({
         }
 
         const menu = [
-          ["new", local ? "New sandbox" : "New OpenCode workspace"],
-          ["view", "View sandboxes"],
+          ["new", local ? "New computer" : "New OpenCode workspace"],
+          ["view", "View computers"],
         ];
         if (!local) menu.push(
           ["default", "Choose workspace model"],
@@ -91,10 +91,10 @@ export default Plugin.define({
           }
         } else if (action === "new") {
           if (local) {
-            const image = await dialog.prompt({ title: "Sandbox image", placeholder: "MagicMtn Canonical" });
+            const image = await dialog.prompt({ title: "Computer image", placeholder: "MagicMtn Canonical" });
             if (image === undefined) return;
-            const sandbox = await sandboxTool("sandbox_create", image.trim() ? { image: image.trim() } : {});
-            notify(`Created sandbox ${sandbox.id}.`);
+            const computer = await sandboxTool("sandbox_create", image.trim() ? { image: image.trim() } : {});
+            notify(`Computer ${computer.id} created.`);
           } else {
             notify("Starting workspace…");
             const workspace = await magic(["opencode", "create"]);
@@ -107,21 +107,21 @@ export default Plugin.define({
             notify("Use /magic new to start a workspace.");
             return;
           }
-          const id = await choose("MagicMtn sandboxes", running.map((item) => [item.id, `${item.id} · ${item.status}`]));
+          const id = await choose("MagicMtn computers", running.map((item) => [item.id, `${item.id} · ${item.status}`]));
           if (!id) return;
-          const options = [["attach", local ? "Open shell" : "Enter workspace"], ["terminate", "Terminate sandbox"]];
+          const options = [["attach", local ? "Open shell" : "Enter workspace"], ["terminate", "Terminate computer"]];
           if (!local) options.push(["stop", "Stop agent"], ["restart", "Restart agent"]);
-          const operation = await choose(`Sandbox ${id.slice(0, 8)}`, options);
+          const operation = await choose(`Computer ${id.slice(0, 8)}`, options);
           if (!operation) return;
           if (operation === "attach") {
             await connect(local ? ["--local", "computer", "ssh", id] : ["opencode", "attach", id]);
           } else if (await dialog.confirm({
             title: options.find(([value]) => value === operation)[1],
-            message: operation === "terminate" ? `Delete sandbox ${id} and its workspace files?` : `Apply this action to sandbox ${id}?`,
+            message: operation === "terminate" ? `Delete computer ${id} and its workspace files?` : `Apply this action to computer ${id}?`,
           })) {
             if (local) await sandboxTool("sandbox_terminate", { id });
             else await magic(["opencode", operation, id]);
-            notify("Sandbox updated.");
+            notify("Computer updated.");
           }
         } else {
           notify("Use /magic to see workspace commands.");

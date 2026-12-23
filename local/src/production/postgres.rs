@@ -208,7 +208,7 @@ pub(crate) async fn serve(
 ) -> Result<()> {
     ensure!(
         !options.directory.join("magicmtn.sqlite3").exists(),
-        "select a fresh directory for PostgreSQL sandbox storage"
+        "select a fresh directory to store computer records in PostgreSQL"
     );
     let url = fs::read_to_string(&settings.database_url_file)?;
     let pool = PgPool::connect(url.trim()).await?;

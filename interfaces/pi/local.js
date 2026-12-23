@@ -7,7 +7,7 @@ export async function registerLocalTools(pi, request) {
     names.push(name);
     pi.registerTool({
       name,
-      label: definition.name.replaceAll("_", " "),
+      label: definition.name.replace(/^sandbox_/, "computer_").replaceAll("_", " "),
       description: definition.description,
       parameters: definition.inputSchema,
       async execute(_id, args, signal) {
@@ -51,7 +51,7 @@ export async function localMenu(action, ctx, request, terminal) {
       ctx.ui.notify("Prepare Canonical with magic images prepare canonical --provider PROVIDER, then run /magic new.", "info");
       return;
     }
-    const provider = providers.length === 1 ? providers[0] : await ctx.ui.select("Sandbox backend", providers);
+    const provider = providers.length === 1 ? providers[0] : await ctx.ui.select("Computer provider", providers);
     if (!provider) return;
     const workspace = await run(["local-create", "--provider", provider, "--model", modelId]);
     await terminal(ctx, ["--local", "pi", "attach", workspace.id]);
@@ -67,7 +67,7 @@ export async function localMenu(action, ctx, request, terminal) {
     ctx.ui.notify("Use /magic new to create a computer.", "info");
     return;
   }
-  const selection = await ctx.ui.select("Local computers", sessions.map((item) => `${item.id} · ${item.provider} · ${item.status}`));
+  const selection = await ctx.ui.select("Local computers", sessions.map((item) => `${item.id} · ${item.status}`));
   const workspace = sessions.find((item) => selection?.startsWith(item.id));
   if (!workspace) return;
   const operation = await ctx.ui.select(`Computer ${workspace.id}`, ["Resume", "Terminate"]);

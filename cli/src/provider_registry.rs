@@ -449,19 +449,19 @@ pub(crate) async fn uninstall(name: &str) -> Result<()> {
     for (server, connection) in bindings.as_object().context("invalid local connections")? {
         let mut api = crate::Api::new(server)?;
         crate::authentication::Credentials::new()?.apply(&mut api)?;
-        let sandboxes = api.request(reqwest::Method::GET, "v1/sandboxes", None).await
-            .with_context(|| format!("cannot check local sandbox references on {server}; sign in to that server before uninstalling"))?;
+        let computers = api.request(reqwest::Method::GET, "v1/sandboxes", None).await
+            .with_context(|| format!("cannot check local computers on {server}. Sign in to that server before uninstalling"))?;
         ensure!(
-            !sandboxes
+            !computers
                 .as_array()
-                .context("invalid sandbox list")?
+                .context("invalid computer list")?
                 .iter()
-                .any(|sandbox| {
-                    sandbox["metadata"]["_magicmtn_connection"]["connection_id"] == *connection
-                        && sandbox["metadata"]["_magicmtn_connection"]["pin"]["name"] == name
-                        && !matches!(sandbox["status"].as_str(), Some("ended" | "failed"))
+                .any(|computer| {
+                    computer["metadata"]["_magicmtn_connection"]["connection_id"] == *connection
+                        && computer["metadata"]["_magicmtn_connection"]["pin"]["name"] == name
+                        && !matches!(computer["status"].as_str(), Some("ended" | "failed"))
                 }),
-            "provider {name} is still required by a local sandbox; finish sandbox cleanup before uninstalling"
+            "this provider is still required by a local computer. Finish computer cleanup before uninstalling"
         );
     }
     remove_local(&registry, &root, name).await?;
@@ -506,7 +506,7 @@ mod tests {
     }
 
     fn fixture() -> Index {
-        serde_json::from_value(serde_json::json!({"schema_version":1,"providers":[{"name":"apple-container","description":"Local sandboxes","version":"0.1.2","platforms":{"macos-aarch64":{"sha256":"a".repeat(64),"executable_sha256":"b".repeat(64)}}}]})).unwrap()
+        serde_json::from_value(serde_json::json!({"schema_version":1,"providers":[{"name":"apple-container","description":"Local computers","version":"0.1.2","platforms":{"macos-aarch64":{"sha256":"a".repeat(64),"executable_sha256":"b".repeat(64)}}}]})).unwrap()
     }
     #[test]
     fn authority_selects_unique_names_and_supported_platforms() {
@@ -522,7 +522,7 @@ mod tests {
         let mut index = fixture();
         index.providers.push(Provider {
             name: "modal".into(),
-            description: "Inference and sandboxes".into(),
+            description: "Inference and computers".into(),
             version: "0.3.0".into(),
             platforms: fixture().providers.remove(0).platforms,
         });

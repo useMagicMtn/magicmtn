@@ -2,7 +2,7 @@
 title: provider
 ---
 
-Manage provider packages installed on this computer. See [Local sandbox setup](../coding-agents/sandbox-backends/local.md) for host runtime and runner setup.
+Manage provider packages installed on this host. See [Local provider setup](../coding-agents/sandbox-backends/local.md) for host runtime and runner setup.
 
 For standalone use without a Cloud account, see the [local server reference](server.md). Stop the local server before installing or uninstalling providers.
 
@@ -60,7 +60,7 @@ From the MagicMtn source directory, create a file named `catalog.json` listing t
   "providers": [
     {
       "name": "acme",
-      "description": "Run sandboxes on our internal compute cluster.",
+      "description": "Run computers on our internal compute cluster.",
       "platforms": ["linux-x86_64"]
     }
   ]
@@ -102,4 +102,4 @@ Remove all locally installed versions of a provider:
 magic provider uninstall apple-container
 ```
 
-Clean up the provider's local sandboxes and stop its runner first. If this computer has registered local connections, the command checks for remaining sandbox references before removal.
+Terminate the provider’s local computers and stop its runner first. If the host has registered local connections, the command checks whether any computers still use the provider before removing it.

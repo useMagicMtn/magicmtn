@@ -116,7 +116,7 @@ async fn apply_one(db: &Database, registry: &Registry) -> Result<bool> {
         return Ok(true);
     };
     let sandbox =
-        execution_sandbox(&record).map_err(|_| anyhow::anyhow!("invalid sandbox record"))?;
+        execution_sandbox(&record).map_err(|_| anyhow::anyhow!("invalid computer record"))?;
     let binding: Binding =
         serde_json::from_value(record["metadata"]["_magicmtn_connection"].clone())?;
     let scope = format!("sandbox-template:{id}");

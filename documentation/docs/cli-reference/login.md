@@ -2,7 +2,7 @@
 title: login
 ---
 
-Use `magic login` to open the dashboard of a running server on this computer or to sign the CLI in to a remote server.
+Use `magic login` to open the dashboard of a running server on this host or to sign the CLI in to a remote server.
 
 ## Local dashboard
 

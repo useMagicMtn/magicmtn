@@ -2,7 +2,7 @@
 title: computer
 ---
 
-Create, inspect, and connect to sandboxes. Sandbox IDs accept a full UUID or a unique prefix.
+Create, inspect, and connect to MagicMtn computers. Use a full computer ID or a unique prefix.
 
 Commands use Cloud by default. For a [local server](server.md), add `--local`; local mode supports `new`, `exec`, `list`, `show`, and `terminate`.
 
@@ -22,7 +22,7 @@ Registry grants allow HTTPS to specific hosts. Use HTTPS package sources for APT
 
 Use `magic computer new --unrestricted` for general internet access when the [workspace template](../templates.md) permits it. Self-hosted servers use their [configured default](server.md#network-defaults).
 
-The command prints the new sandbox ID to standard output. In Fish, use `read -x` to export it as `devbox`.
+The command prints the new computer ID to standard output. In Fish, use `read -x` to export it as `devbox`.
 
 ```fish
 magic computer new | read -x devbox
@@ -50,9 +50,9 @@ magic computer new --image <IMAGE> \
 | `--pi-connection <PI_CONNECTION>` | No       | Connected Pi inference profile UUID for managed creation. Cannot be combined with `--image` or `--model`.                      |
 | `--provider <PROVIDER>`           | No       | Restrict selection to this provider. Cloud selections require `--image`.                                                       |
 | `--connection <CONNECTION>`       | No       | Connection for an explicit image. Requires `--image`.                                                                          |
-| `--notes <NOTES>`                 | No       | Notes to save with the sandbox. Cloud selections require `--image`.                                                            |
+| `--notes <NOTES>`                 | No       | Notes to save with the computer. Cloud selections require `--image`.                                                           |
 
-For managed creation, see [sandbox backend configuration](../coding-agents/config.md).
+For managed creation, see [computer configuration](../coding-agents/config.md).
 
 Local creation uses MagicMtn Canonical by default:
 
@@ -60,54 +60,62 @@ Local creation uses MagicMtn Canonical by default:
 magic --local computer new
 ```
 
-Canonical includes Python, Node.js, Pi, Codex, Git, Jujutsu, and GitHub CLI. Its exact digest is saved with the sandbox and retained across restarts. To use a custom image, add `--image alpine:3.24.1`.
+Canonical includes Python, Node.js, Pi, Codex, Git, Jujutsu, and GitHub CLI. Its exact digest is saved with the computer and retained across restarts. To use a custom image, add `--image alpine:3.24.1`.
 
 In Canonical, npm waits seven days after publication before selecting a new package version by default. Run `npm config get min-release-age` inside the computer to check the cooldown. To change it for a project, set `min-release-age=14` in the project's `.npmrc` for a two-week cooldown.
 
 ## exec
 
-Run a command in a sandbox and wait for its result:
+Run a command on a computer and wait for its result.
 
 ```sh
-magic computer exec <ID> --timeout-ms 10000 -- /bin/sh -lc 'printf "hello\n"'
+magic computer exec <ID> --timeout-ms 10000 -- echo hello
 ```
 
-For a local sandbox, use `magic --local computer exec` with the same arguments. The selected provider must support bounded execution. Use `--` before the command to separate its arguments from CLI options; invoke a shell explicitly when you need shell syntax such as pipes or redirection.
+For a local computer, use `magic --local computer exec` with the same arguments. The selected provider must support bounded execution. Use `--` before the command to separate its arguments from CLI options; invoke a shell explicitly when you need shell syntax such as pipes or redirection.
 
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--timeout-ms <TIMEOUT_MS>` | `30000` | Execution timeout, from 1 to 30000 milliseconds. |
 
-The command prints JSON with `exit_code`, `stdout`, `stderr`, `elapsed_ms`, `timed_out`, and `truncated`. Output is limited to 16 KiB. The CLI exits unsuccessfully if the command fails or times out. Inspect the sandbox before retrying a command that changes state after a timeout or connection failure.
+The command prints JSON with `exit_code`, `stdout`, `stderr`, `elapsed_ms`, `timed_out`, and `truncated`. Output is limited to 16 KiB. The CLI exits unsuccessfully if the command fails or times out. Inspect the computer before retrying a command that changes state after a timeout or connection failure.
 
 ## list
 
-List active sandboxes, including sandboxes created by agent sessions:
+List running computers, including those created by agent sessions.
 
 ```sh
 magic computer list
+magic computer list --format json
 ```
 
-| Flag | Required | Description |
-| --- | --- | --- |
-| `--all` | No | Include sandboxes in every status. |
+In a terminal, the default table shows a short ID, state, notes, image name, and age. Use the short ID in other computer commands. Piping or redirecting the table gives you full IDs and creation timestamps.
+
+For scripts, use `--format json` to get an array of computer records with full IDs and timestamps.
+
+| Flag                | Description                         |
+| ------------------- | ----------------------------------- |
+| `--all`             | Include computers in every state.   |
+| `--format <FORMAT>` | Choose `human` (default) or `json`. |
 
 ## show
 
-Show details for a sandbox:
+Inspect a computer using its full ID or a unique prefix from `magic computer list`.
 
 ```sh
 magic computer show <ID>
 magic computer show <ID> --format json
 ```
 
-| Flag | Required | Description |
-| --- | --- | --- |
-| `--format <FORMAT>` | No | Output format: `human` or `json`. Defaults to `human`. |
+In a terminal, the command shows the full ID, status, notes, image name, and age. If the computer failed or shut down, the details include the error or shutdown reason when available.
+
+| Flag                | Description                         |
+| ------------------- | ----------------------------------- |
+| `--format <FORMAT>` | Choose `human` (default) or `json`. |
 
 ## ssh
 
-Open an interactive shell in a live Cloud sandbox:
+Open an interactive shell on a running Cloud computer.
 
 ```sh
 magic computer ssh <ID>
@@ -115,38 +123,41 @@ magic computer ssh <ID>
 
 For a local server, use [`exec`](#exec) to run commands.
 
-The connection uses MagicMtn's terminal relay. No SSH keys or inbound ports are required. The sandbox needs Python 3, a POSIX shell, and outbound access to MagicMtn.
+The connection uses MagicMtn's terminal relay. No SSH keys or inbound ports are required. The computer needs Python 3, a POSIX shell, and outbound access to MagicMtn.
 
-Press **Ctrl+]** to disconnect and leave the shell running. Run the command again to reconnect. Type `exit` to close the shell without terminating the sandbox.
+Press **Ctrl+]** to disconnect and leave the shell running. Run the command again to reconnect. Type `exit` to close the shell without terminating the computer.
 
 ## cp
 
-Upload a regular file to a sandbox:
+Set `ID` to a full computer ID or unique prefix and `LOCAL_FILE` to a regular file on your host. Upload the file to the computer.
 
 ```sh
-magic computer cp <ID> ./report.csv
+magic computer cp "$ID" \
+  "$LOCAL_FILE"
 ```
 
-The upload keeps its name in the sandbox's working directory, `/computer` for current MagicMtn Canonical images.
+The file keeps its name in the computer’s working directory.
 
-Download a file to your current directory using its remote path:
+Set `REMOTE_FILE` to the location of the file on the computer, then download it to your current directory.
 
 ```sh
-magic computer cp <ID>:/computer/results.csv
+magic computer cp \
+  "$ID:$REMOTE_FILE"
 ```
 
-This saves `./results.csv`. To choose a local filename or an existing directory, supply a destination:
+To choose a different local filename or an existing directory, set `DESTINATION` to that name or directory.
 
 ```sh
-magic computer cp <ID>:/computer/results.csv ./saved-results.csv
-magic computer cp <ID>:/computer/results.csv ./downloads/
+magic computer cp \
+  "$ID:$REMOTE_FILE" \
+  "$DESTINATION"
 ```
 
-Transfers preserve Unix file permissions and replace an existing destination only after size and checksum checks. The sandbox requires Python 3. Use a full sandbox ID or a unique prefix.
+Transfers preserve Unix file permissions and replace an existing destination only after size and checksum checks. The computer requires Python 3.
 
 ## terminate
 
-Terminate a sandbox and end its attached sessions:
+Terminate a computer and end its attached sessions.
 
 ```sh
 magic computer terminate <ID>

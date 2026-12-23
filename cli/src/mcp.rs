@@ -8,12 +8,12 @@ use std::io::{BufRead, Write};
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// Expose sandbox tools over MCP stdio (stdout is reserved for JSON-RPC)
+    /// Expose MagicMtn computer tools over MCP stdio (stdout is reserved for JSON-RPC)
     Serve,
-    /// Print sandbox tool definitions as JSON
+    /// Print computer tool definitions as JSON
     #[command(hide = true)]
     Tools,
-    /// Call a sandbox tool with JSON arguments on stdin
+    /// Call a computer tool with JSON arguments on stdin
     #[command(hide = true)]
     Call { name: String },
 }
@@ -34,16 +34,16 @@ fn tool(
         "annotations":{"readOnlyHint":read,"destructiveHint":destructive,"idempotentHint":read,"openWorldHint":true}})
 }
 fn tools(local: bool) -> Value {
-    let id = json!({"type":"string","description":"Sandbox UUID or unique hexadecimal prefix"});
-    let path = json!({"type":"string","description":"Absolute path inside the sandbox"});
+    let id = json!({"type":"string","description":"Computer ID or unique hexadecimal prefix"});
+    let path = json!({"type":"string","description":"Absolute path on the computer"});
     let mut definitions = json!([
-        tool("sandbox_list", "List MagicMtn sandboxes. No files or credentials are copied locally.", json!({}), &[], true, false),
-        tool("sandbox_create", "Create a managed sandbox using MagicMtn Canonical and automatic placement. Keep the ID. On uncertainty, inspect that ID instead of creating a replacement.", json!({"idempotency_key":{"type":"string","format":"uuid","description":"Reuse the same UUID when retrying one creation intent; omitted generates a new intent"}}), &[], false, false),
-        tool("sandbox_show", "Inspect a sandbox's state and lifetime.", json!({"id":id}), &["id"], true, false),
-        tool("sandbox_exec", "Run a shell command remotely in the sandbox. Each call starts a fresh shell. Inspect exit_code, timed_out and truncated. Never blindly retry a mutating command after a timeout or transport failure.", json!({"id":id,"command":{"type":"string"},"cwd":{"type":"string","description":"Absolute path inside the sandbox","default":DEFAULT_CWD},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000,"default":30000}}), &["id","command"], false, true),
-        tool("sandbox_read_file", "Read a UTF-8 file inside the sandbox (maximum 16 KiB).", json!({"id":id,"path":path}), &["id","path"], true, false),
-        tool("sandbox_write_file", "Write UTF-8 text inside the sandbox (maximum 16 KiB), replacing the file. Parent directories must exist. Does not read any local file.", json!({"id":id,"path":path,"content":{"type":"string"}}), &["id","path","content"], false, true),
-        tool("sandbox_terminate", "Delete a sandbox and its files. Only use when the user authorizes deletion.", json!({"id":id}), &["id"], false, true)
+        tool("sandbox_list", "List MagicMtn computers. No files or credentials are copied locally.", json!({}), &[], true, false),
+        tool("sandbox_create", "Create a managed computer using MagicMtn Canonical and automatic placement. Keep the ID. On uncertainty, inspect that ID instead of creating a replacement.", json!({"idempotency_key":{"type":"string","format":"uuid","description":"Reuse the same UUID when retrying one creation intent; omitted generates a new intent"}}), &[], false, false),
+        tool("sandbox_show", "Inspect a computer's state and lifetime.", json!({"id":id}), &["id"], true, false),
+        tool("sandbox_exec", "Run a shell command on the computer. Each call starts a fresh shell. Inspect exit_code, timed_out and truncated. Never blindly retry a mutating command after a timeout or transport failure.", json!({"id":id,"command":{"type":"string"},"cwd":{"type":"string","description":"Absolute path on the computer","default":DEFAULT_CWD},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000,"default":30000}}), &["id","command"], false, true),
+        tool("sandbox_read_file", "Read a UTF-8 file on the computer (maximum 16 KiB).", json!({"id":id,"path":path}), &["id","path"], true, false),
+        tool("sandbox_write_file", "Write UTF-8 text on the computer (maximum 16 KiB), replacing the file. Parent directories must exist. Does not read any local file.", json!({"id":id,"path":path,"content":{"type":"string"}}), &["id","path","content"], false, true),
+        tool("sandbox_terminate", "Delete a computer and its files. Only use when the user authorizes deletion.", json!({"id":id}), &["id"], false, true)
     ]);
     definitions[1]["inputSchema"]["properties"]["network"] = json!({
         "type":"object","additionalProperties":false,"required":["internet"],
@@ -52,10 +52,10 @@ fn tools(local: bool) -> Value {
     });
     if local {
         let create = &mut definitions[1];
-        create["description"] = json!("Create a sandbox on the local MagicMtn server. Keep its ID and inspect that ID after uncertain results before retrying. Pi and its model credentials stay on your computer.");
+        create["description"] = json!("Create a computer on the local MagicMtn server. Keep its ID and inspect that ID after uncertain results before retrying. Pi and its model credentials stay on the host.");
         create["inputSchema"]["properties"]["image"] = json!({"type":"string", "description":"Prepared image catalog name, or explicit OCI reference; defaults to canonical"});
         create["inputSchema"]["properties"]["provider"] =
-            json!({"type":"string", "description":"Installed sandbox provider"});
+            json!({"type":"string", "description":"Installed provider for the computer"});
     }
     definitions
 }
@@ -131,7 +131,7 @@ async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
             let records = api.request(Method::GET, "v1/sandboxes", None).await?;
             Ok(json!(records
                 .as_array()
-                .context("invalid sandbox list")?
+                .context("invalid computer list")?
                 .iter()
                 .map(summary)
                 .collect::<Vec<_>>()))
@@ -289,7 +289,7 @@ async fn response(api: &Api, request: Value) -> Option<Value> {
                 } else {
                     "2025-11-25"
                 };
-            json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"magicmtn","version":env!("CARGO_PKG_VERSION")},"instructions":"Use these tools for remote sandbox work; built-in shell and file tools remain local. Never blindly retry uncertain mutations."})
+            json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"magicmtn","version":env!("CARGO_PKG_VERSION")},"instructions":"Use these tools to work on MagicMtn computers. Built-in shell and file tools run on the host. Never blindly retry uncertain mutations."})
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools":tools(api.is_local())}),

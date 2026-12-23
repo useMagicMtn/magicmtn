@@ -106,6 +106,7 @@ for line in sys.stdin:
                         sent = True
                 self.assertEqual(process.wait(timeout=2), 0, output.decode(errors="replace"))
                 self.assertTrue(sent)
+                self.assertIn(b"Opening a shell on the computer", output)
                 self.assertEqual(paths, ["/v1/sandboxes/2240676a/shell"])
                 self.assertEqual(events.read_text().splitlines(), ["describe", "sandbox_ssh", "shutdown"])
             finally:

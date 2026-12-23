@@ -24,7 +24,7 @@ use std::{path::Path as FilePath, sync::Arc, time::Duration};
 async fn open(directory: &FilePath) -> Result<Database> {
     ensure!(
         !directory.join("postgres-sandboxes").exists(),
-        "PostgreSQL sandbox images are configured on the provider connection"
+        "configure computer images on the provider connection when using PostgreSQL"
     );
     std::fs::create_dir_all(directory)?;
     #[cfg(unix)]

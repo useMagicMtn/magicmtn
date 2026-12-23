@@ -36,11 +36,11 @@ pub enum Commands {
     Attach { id: Uuid },
     /// Read the managed session status
     Status { id: Uuid },
-    /// Stop OpenCode and keep the sandbox
+    /// Stop OpenCode and keep the workspace's computer
     Stop { id: Uuid },
     /// Restart OpenCode in the same session
     Restart { id: Uuid },
-    /// Delete the workspace and sandbox
+    /// Terminate the workspace and delete its computer
     Terminate { id: Uuid },
     /// Connect a provider with model and api_key JSON supplied on stdin
     Connect,
@@ -120,7 +120,7 @@ fn write_file(directory: &std::path::Path, name: &str, source: &str) -> Result<(
 pub(crate) async fn run(api: &Api, command: Commands) -> Result<()> {
     ensure!(
         !api.is_local() || matches!(command, Commands::Account),
-        "Use /magic in OpenCode to manage local sandboxes"
+        "Use /magic in OpenCode to manage local computers"
     );
     let path = "v1/opencode/workspaces";
     let value = match command {
