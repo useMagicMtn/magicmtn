@@ -2501,6 +2501,7 @@ dependencies = [
  "askama",
  "axum",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

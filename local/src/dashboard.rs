@@ -1,15 +1,46 @@
 //! Local browser dashboard. Browser sessions are separate from API credentials.
-use axum::extract::{Request, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::get;
-use axum::Router;
-use axum::{routing::post, Json};
+use axum::routing::post;
+use axum::{Json, Router};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use magicmtn_auth::{cookie, digest, secret, session_cookie};
-use magicmtn_engine::{sandbox_images, sandbox_storage::sqlite::Database};
+use magicmtn_engine::{
+    provider_connections::{dispatch_store, Binding},
+    sandbox_images,
+    sandbox_storage::{sqlite::Database, Store},
+    sandboxes,
+};
 use magicmtn_provider_framework::host::Registry;
-use magicmtn_web_ui::{html, Computers, ImageCatalog, ProviderRelease, Providers};
+use magicmtn_sdk::plugin::{Operation, SandboxOperation, Value as ProviderValue};
+use magicmtn_web_ui::{
+    html, Computer, ComputerDetails, ComputerPage, Computers, ImageCatalog, ProviderRelease,
+    Providers,
+};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::time::Duration;
+use uuid::Uuid;
+
+/// Reads processes, load, memory, and disk from `/proc` inside a computer.
+const PROCESSES: &str = include_str!("../runtime/processes.py");
+/// Runs a base64 script split across arguments, since providers bound each argument to 2 KiB.
+const LAUNCH: &str = "import base64,sys;exec(base64.b64decode(''.join(sys.argv[1:])))";
+
+fn sampler_arguments() -> Vec<String> {
+    let encoded = STANDARD.encode(PROCESSES);
+    let mut args = vec!["-c".to_owned(), LAUNCH.to_owned()];
+    args.extend(
+        encoded
+            .as_bytes()
+            .chunks(1600)
+            .map(|chunk| String::from_utf8(chunk.to_vec()).unwrap()),
+    );
+    args
+}
 
 use magicmtn_auth::SESSION_SECONDS as AGE;
 const COOKIE: &str = "magicmtn_dashboard";
@@ -144,11 +175,17 @@ fn pages(database: Database, registry: Registry) -> Router {
             }),
         )
         .route("/compute/computers", get(computers))
+        .route("/compute/computers/:id", get(computer))
         .route("/compute/images", get(images))
         .with_state(database.clone())
         .merge(
-            crate::templates::router(database)
+            crate::templates::router(database.clone())
                 .layer(axum::Extension(registry.package_registries().clone())),
+        )
+        .merge(
+            Router::new()
+                .route("/compute/computers/:id/processes", get(computer_processes))
+                .with_state((database, registry.clone())),
         )
         .merge(
             Router::new()
@@ -218,16 +255,164 @@ async fn images(State(database): State<Database>) -> Result<Html<String>, Status
 }
 
 async fn computers(State(database): State<Database>) -> Result<Html<String>, StatusCode> {
-    let records = database
-        .records(None)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let computers = records
+    let records = database.records(None).await.map_err(internal)?;
+    let mut details = computer_details(&database, None).await?;
+    let mut computers = records
         .into_iter()
-        .map(serde_json::from_value)
-        .collect::<Result<_, _>>()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map(|record| computer_from(record, &mut details))
+        .collect::<Result<Vec<_>, _>>()?;
+    // Running computers first; the sort is stable so each group stays newest first.
+    computers.sort_by_key(|computer| computer.status != "running");
     html(Computers { computers })
+}
+
+async fn computer(
+    State(database): State<Database>,
+    Path(id): Path<Uuid>,
+) -> Result<Html<String>, StatusCode> {
+    let record = database
+        .get(id)
+        .await
+        .map_err(internal)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let mut details = computer_details(&database, Some(id)).await?;
+    let computer = computer_from(record, &mut details)?;
+    html(ComputerPage { computer })
+}
+
+/// Loads expiry, end time, provider, pending cleanup, and template repositories
+/// for one computer, or for every computer without an `id`. Provider error text is left out because it can contain
+/// credentials.
+async fn computer_details(
+    database: &Database,
+    id: Option<Uuid>,
+) -> Result<HashMap<String, ComputerDetails>, StatusCode> {
+    type Row = (
+        String,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<i64>,
+        Option<sqlx::types::Json<Vec<String>>>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT s.id,
+            unixepoch(s.expires_at)-unixepoch(),
+            strftime('%Y-%m-%dT%H:%M:%SZ',json_extract(s.record,'$.end_time_ms')/1000,'unixepoch'),
+            json_extract(s.record,'$.metadata._magicmtn_connection.pin.name'),
+            json_extract(s.record,'$.metadata._magicmtn_connection.pin.version'),
+            j.attempts,
+            t.github_repos
+        FROM sandboxes s
+        LEFT JOIN sandbox_lifecycle_jobs j
+            ON j.sandbox_id=s.id AND j.operation='terminate' AND j.completed_at IS NULL
+        LEFT JOIN template_applications t ON t.sandbox_id=s.id
+        WHERE ?1 IS NULL OR s.id=?1",
+    )
+    .bind(id.map(|id| id.to_string()))
+    .fetch_all(&database.pool)
+    .await
+    .map_err(internal)?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, expires_in, ended_at, name, version, attempts, repos)| {
+                let provider = name.map(|name| match version {
+                    Some(version) => format!("{name} {version}"),
+                    None => name,
+                });
+                let details = ComputerDetails {
+                    expires_in_seconds: expires_in,
+                    ended_at,
+                    provider,
+                    cleanup_attempts: attempts,
+                    repositories: repos.map(|repos| repos.0).unwrap_or_default(),
+                };
+                (id, details)
+            },
+        )
+        .collect())
+}
+
+/// Samples the processes running inside a computer. The command only reads
+/// `/proc`, so it never changes the computer.
+pub(super) async fn computer_processes(
+    State((database, registry)): State<(Database, Registry)>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Value>, StatusCode> {
+    let record = database
+        .get(id)
+        .await
+        .map_err(internal)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    if record["status"] != "running" {
+        return Err(StatusCode::CONFLICT);
+    }
+    let binding: Binding =
+        serde_json::from_value(record["metadata"]["_magicmtn_connection"].clone())
+            .map_err(|_| StatusCode::CONFLICT)?;
+    if !binding
+        .manifest
+        .capabilities
+        .sandbox_operations
+        .contains(&SandboxOperation::ExecBounded)
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    let scope = record["metadata"]["_magicmtn_scope"]
+        .as_str()
+        .ok_or(StatusCode::CONFLICT)?;
+    // Provider calls in one scope share a provider connection and run one at a
+    // time, so each sample uses its own scope instead of delaying terminal IO.
+    let scope = format!("{scope}:monitor:{}", Uuid::new_v4());
+    let sandbox = sandboxes::execution_sandbox(&record).map_err(|_| StatusCode::CONFLICT)?;
+    // A browser that leaves drops this handler. The task still finishes the
+    // sample and closes its provider connection.
+    let sample = tokio::spawn(async move {
+        let result = dispatch_store(
+            &Store::Sqlite(database),
+            &registry,
+            &binding,
+            &scope,
+            Operation::SandboxExecBounded {
+                sandbox,
+                command: "python3".into(),
+                args: sampler_arguments(),
+                timeout_ms: 10_000,
+                // Providers cap bounded output at 16 KiB; the sampler stays well below.
+                max_output_bytes: 16_384,
+            },
+            Duration::from_secs(30),
+            false,
+        )
+        .await;
+        registry.release(&scope).await;
+        result
+    });
+    let result = sample
+        .await
+        .map_err(internal)?
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let ProviderValue::Exec(output) = result else {
+        return Err(StatusCode::BAD_GATEWAY);
+    };
+    serde_json::from_str(&output.stdout)
+        .map(Json)
+        .map_err(|_| StatusCode::BAD_GATEWAY)
+}
+
+fn computer_from(
+    record: Value,
+    details: &mut HashMap<String, ComputerDetails>,
+) -> Result<Computer, StatusCode> {
+    let mut computer: Computer = serde_json::from_value(record).map_err(internal)?;
+    computer.details = details.remove(&computer.id).unwrap_or_default();
+    Ok(computer)
+}
+
+fn internal(_: impl std::fmt::Debug) -> StatusCode {
+    StatusCode::INTERNAL_SERVER_ERROR
 }
 
 async fn providers(State(registry): State<Registry>) -> Result<Html<String>, StatusCode> {
@@ -277,6 +462,7 @@ async fn protect(State(ui): State<Dashboard>, request: Request, next: Next) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[tokio::test]
     async fn sessions_survive_restart_and_expired_links_fail() {
@@ -374,5 +560,102 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn process_sampler_fits_provider_arguments() {
+        // Providers bound bounded exec to 32 arguments of 2 KiB each.
+        let args = sampler_arguments();
+        assert!(args.len() <= 32, "{}", args.len());
+        assert!(args.iter().all(|arg| arg.len() <= 2048));
+    }
+
+    async fn insert_sandbox(database: &Database, record: Value) -> anyhow::Result<()> {
+        sqlx::query("INSERT INTO sandboxes(id,record) VALUES(?,?)")
+            .bind(record["id"].as_str().unwrap_or_default().to_owned())
+            .bind(record)
+            .execute(&database.pool)
+            .await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn computers_show_details_and_running_first() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let database = Database::open(&dir.path().join("local.sqlite3")).await?;
+        sqlx::query("UPDATE workspace_template SET github_repos='[\"octo/repo\"]'")
+            .execute(&database.pool)
+            .await?;
+        let (ended, running) = (Uuid::new_v4(), Uuid::new_v4());
+        insert_sandbox(
+            &database,
+            json!({
+                "id": ended, "status": "ended", "template": "base",
+                "shutdown_reason": "sandbox_ttl_expired", "end_time_ms": 1_700_000_000_000_i64,
+                "metadata": {"_magicmtn_connection": {"pin": {"name": "native"}}},
+            }),
+        )
+        .await?;
+        insert_sandbox(
+            &database,
+            json!({
+                "id": running, "status": "running", "template": "base",
+                "ttl_seconds": 3600, "initiator_type": "cli",
+                "expires_at": "2999-01-01T00:00:00Z",
+                "metadata": {"_magicmtn_connection": {"pin": {"name": "native", "version": "1.2.3"}}},
+            }),
+        )
+        .await?;
+        sqlx::query("INSERT INTO sandbox_lifecycle_jobs(sandbox_id,operation,provider_scope,attempts) VALUES(?,'terminate','scope',2)")
+            .bind(ended.to_string())
+            .execute(&database.pool)
+            .await?;
+        let mut details = computer_details(&database, None).await.unwrap();
+        assert_eq!(details.len(), 2);
+        let first = computer_from(database.get(running).await?.unwrap(), &mut details).unwrap();
+        assert_eq!(first.details.provider.as_deref(), Some("native 1.2.3"));
+        assert_eq!(first.details.repositories, ["octo/repo"]);
+        assert!(first.details.expires_in_seconds.unwrap() > 0);
+        let second = computer_from(database.get(ended).await?.unwrap(), &mut details).unwrap();
+        assert_eq!(second.details.provider.as_deref(), Some("native"));
+        assert_eq!(second.details.cleanup_attempts, Some(2));
+        assert!(second.details.ended_at.is_some());
+
+        let one = computer_details(&database, Some(running)).await.unwrap();
+        assert_eq!(one.keys().collect::<Vec<_>>(), [&running.to_string()]);
+
+        let Html(list) = computers(State(database.clone())).await.unwrap();
+        assert!(list.find(&running.to_string()) < list.find(&ended.to_string()));
+        let Html(page) = computer(State(database.clone()), Path(running))
+            .await
+            .unwrap();
+        assert!(page.contains(&running.to_string()));
+        assert_eq!(
+            computer(State(database), Path(Uuid::new_v4())).await.err(),
+            Some(StatusCode::NOT_FOUND)
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn processes_require_a_running_capable_computer() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let database = Database::open(&dir.path().join("local.sqlite3")).await?;
+        let registry = Registry::from_releases(vec![])?;
+        let (ended, unbound) = (Uuid::new_v4(), Uuid::new_v4());
+        insert_sandbox(&database, json!({"id": ended, "status": "ended"})).await?;
+        insert_sandbox(
+            &database,
+            json!({"id": unbound, "status": "running", "metadata": {}}),
+        )
+        .await?;
+        let sample = |id| computer_processes(State((database.clone(), registry.clone())), Path(id));
+        assert_eq!(
+            sample(Uuid::new_v4()).await.err(),
+            Some(StatusCode::NOT_FOUND)
+        );
+        assert_eq!(sample(ended).await.err(), Some(StatusCode::CONFLICT));
+        assert_eq!(sample(unbound).await.err(), Some(StatusCode::CONFLICT));
+        Ok(())
     }
 }

@@ -230,7 +230,7 @@ manifest=json.loads({manifest})
 guest={guest}
 for line in sys.stdin:
     rpc=json.loads(line); op=rpc['operation']; name=op['name']
-    with open({events},'a') as log: log.write(json.dumps(op)+'\n')
+    with open({events},'a') as log: log.write(json.dumps(dict(op,pid=os.getpid()))+'\n')
     op=op.get('arguments',{{}})
     if name=='describe': result={{'kind':'description','value':manifest}}
     elif name=='inference_models_list': result={{'kind':'inference_models','value':json.loads(pathlib.Path({catalog_source}).read_text())}}
@@ -329,6 +329,115 @@ async fn wait_tick(service: &Service, id: Uuid, expected: &str) -> Result<()> {
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+async fn ready_workspace(service: &Service) -> Result<Uuid> {
+    let models = service.models().await?;
+    service
+        .select(models[1]["id"].as_str().unwrap().parse()?)
+        .await?;
+    let id = Uuid::new_v4();
+    let (status, _) = request(
+        &service.clone().router(),
+        "POST",
+        "/v1/pi/workspaces",
+        json!({"provider":"test-local","idempotency_key":id}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    wait_tick(service, id, "PI_READY").await?;
+    Ok(id)
+}
+
+/// Samples processes as the dashboard does. The sampler reads /proc, so its
+/// result depends on the test host and is ignored.
+async fn sample(service: Service, id: Uuid) {
+    let _ = crate::dashboard::computer_processes(
+        State((service.db.clone(), service.registry.clone())),
+        Path(id),
+    )
+    .await;
+}
+
+/// Provider processes that ran an exec whose second argument starts with `prefix`.
+fn provider_pids(dir: &tempfile::TempDir, prefix: &str) -> Vec<u64> {
+    let events = std::fs::read_to_string(dir.path().join("events")).unwrap();
+    let mut pids: Vec<u64> = events
+        .lines()
+        // The last line can still be in the middle of being written.
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|event| {
+            event["name"] == "sandbox_exec_bounded"
+                && event["arguments"]["args"][1]
+                    .as_str()
+                    .is_some_and(|argument| argument.starts_with(prefix))
+        })
+        .map(|event| event["pid"].as_u64().unwrap())
+        .collect();
+    pids.dedup();
+    pids
+}
+
+const SAMPLER: &str = "import base64,sys;exec(";
+
+fn process_running(pid: u64) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+async fn stop_workspace(service: &Service, id: Uuid) -> Result<()> {
+    service.exchange(id, json!({"desired":"stopped"})).await?;
+    service.registry.release(&format!("sandbox:{id}")).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn process_samples_use_their_own_connection_even_when_abandoned() -> Result<()> {
+    let (dir, service) = fixture().await?;
+    let id = ready_workspace(&service).await?;
+    let leaving = tokio::spawn(sample(service.clone(), id));
+    let first = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let Some(pid) = provider_pids(&dir, SAMPLER).first() {
+                break *pid;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await?;
+    leaving.abort();
+    let left_early = leaving.await.is_err();
+    let closed = tokio::time::timeout(Duration::from_secs(10), async {
+        while process_running(first) {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .is_ok();
+    sample(service.clone(), id).await;
+    let sampler = provider_pids(&dir, SAMPLER);
+    service.tick(id).await?;
+    let terminal = provider_pids(&dir, "exchange");
+    stop_workspace(&service, id).await?;
+    assert!(left_early, "the sample finished before it was abandoned");
+    assert!(
+        closed,
+        "the abandoned sample's provider process stayed open"
+    );
+    assert_eq!(sampler.len(), 2);
+    assert!(
+        !sampler.iter().any(|pid| terminal.contains(pid)),
+        "process sampling shares the terminal's provider connection"
+    );
+    assert_eq!(
+        terminal.len(),
+        1,
+        "the terminal's provider process restarted"
+    );
+    Ok(())
 }
 
 #[tokio::test]

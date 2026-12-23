@@ -397,3 +397,31 @@ body > main { flex: 1; }
 .github-connection-panel select, .github-connection-panel input { max-width: 100%; }
 .github-connection-panel button { margin: 4px 8px 4px 0; }
 .github-connection-panel #connections > div { padding-block: 12px; border-top: 1px solid var(--dashboard-border); }
+
+/* Computers: status and processes. */
+.computer-row { align-items: center; }
+.computer-row--inactive { opacity: .62; }
+.computer-row--inactive:hover { opacity: 1; }
+.computer-row h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.computer-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.computer-image { min-width: 0; overflow-wrap: anywhere; }
+.computer-expiry { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.computer-status { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; line-height: 1.7; white-space: nowrap; }
+.computer-status::before { content: ""; box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.computer-status--running { color: #3fae7c; border-color: color-mix(in srgb, #3fae7c 40%, transparent); }
+.computer-title { font-size: 24px; overflow-wrap: anywhere; }
+.computer-detail > .list-panel + .list-panel { margin-top: 24px; }
+.computer-processes { padding: 20px 24px; }
+.computer-processes-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.computer-processes-summary { margin: 0; color: var(--muted); font-size: 12px; }
+.computer-processes-scroll { max-height: min(70vh, 720px); margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.computer-processes-table { width: 100%; border-collapse: collapse; font-family: var(--font-code); font-size: 12px; }
+.computer-processes-table th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 400; text-align: left; white-space: nowrap; }
+.computer-processes-table th, .computer-processes-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.computer-processes-table tr:last-child td { border-bottom: 0; }
+.computer-process-number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.computer-processes-table th:nth-child(-n+4) { text-align: right; }
+.computer-process-command { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.computer-processes-table td { color: var(--muted); }
+.computer-processes-table .computer-process--busy td { color: var(--text); }
+.computer-processes-table .computer-process--busy td:nth-child(2) { color: #d99a2b; }

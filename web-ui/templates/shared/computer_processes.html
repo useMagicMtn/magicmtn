@@ -1,0 +1,12 @@
+<section class="list-panel computer-processes" aria-label="Processes" data-processes-url="/compute/computers/{{ computer.id }}/processes">
+  <div class="computer-processes-bar">
+    <button type="button">Show processes</button>
+    <p class="computer-processes-summary" aria-live="polite"></p>
+  </div>
+  <div class="computer-processes-scroll" hidden>
+    <table class="computer-processes-table">
+      <thead><tr><th scope="col">PID</th><th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Running for</th><th scope="col">Command</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
