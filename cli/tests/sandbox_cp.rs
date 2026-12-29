@@ -49,6 +49,69 @@ for cwd, has_computer, expected in [
     );
 }
 
+#[test]
+fn relative_downloads_use_the_upload_directory_then_the_working_directory() {
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            r#"
+import base64, hashlib, os, sys, tempfile
+from pathlib import Path
+namespace = {"__name__": "sandbox_cp_test"}
+exec(sys.argv[1], namespace)
+transfer = namespace["transfer"]
+
+def download(path):
+    source = transfer({"action": "stat", "path": str(path)})
+    data = base64.b64decode(transfer({
+        "action": "read", "path": str(path), "offset": 0, "count": 8192, "size": source["size"],
+    })["data"])
+    assert source["sha256"] == hashlib.sha256(data).hexdigest()
+    return data
+
+with tempfile.TemporaryDirectory() as root:
+    computer, home = Path(root, "computer"), Path(root, "home")
+    for directory in (computer / "nested", home):
+        directory.mkdir(parents=True)
+    os.chdir(home)
+    namespace["default_directory"] = lambda: computer
+
+    uploaded = b"uploaded"
+    upload = transfer({"action": "begin", "name": "report.txt"})
+    transfer({"action": "write", "temporary": upload["temporary"], "offset": 0,
+              "data": base64.b64encode(uploaded).decode()})
+    transfer({"action": "commit", **upload, "size": len(uploaded),
+              "sha256": hashlib.sha256(uploaded).hexdigest(), "mode": 0o644})
+    assert download("report.txt") == uploaded
+
+    (home / "report.txt").write_bytes(b"home")
+    (home / ".profile").write_bytes(b"profile")
+    (computer / "nested/log.txt").write_bytes(b"nested")
+    assert download("report.txt") == uploaded
+    assert download("./report.txt") == uploaded
+    assert download("nested/log.txt") == b"nested"
+    assert download(".profile") == b"profile"
+    assert download(home / "report.txt") == b"home"
+    for path in ("missing.txt", "nested"):
+        try:
+            download(path)
+        except ValueError as error:
+            assert str(error) == "source must be a regular file"
+        else:
+            raise AssertionError(path)
+    os.chdir("/")
+"#,
+            include_str!("../src/sandbox_cp.py"),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[derive(Clone)]
 struct Remote {
     directory: PathBuf,

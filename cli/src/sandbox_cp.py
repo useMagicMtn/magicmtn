@@ -19,7 +19,9 @@ def default_directory():
 def transfer(operation):
     action = operation["action"]
     if action in ("stat", "read"):
-        path = Path(operation["path"])
+        path = default_directory() / operation["path"]
+        if not path.is_file():
+            path = Path(operation["path"])
         if not path.is_file():
             raise ValueError("source must be a regular file")
         with path.open("rb") as source:

@@ -169,6 +169,8 @@ magic computer cp \
   "$ID:$REMOTE_FILE"
 ```
 
+A relative `REMOTE_FILE` starts from the directory that uploads use, so you can download a file by the name you uploaded. If the file isn’t there, the path starts from the directory where commands run.
+
 To choose a different local filename or an existing directory, set `DESTINATION` to that name or directory.
 
 ```sh
