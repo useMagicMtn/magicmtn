@@ -1,5 +1,11 @@
 # Agent instructions
 
+## CLI account invariant
+
+**The CLI remains single-account across all distributions.** A CLI session targets exactly one Cloud account, one Enterprise workspace, or one self-hosted installation at a time.
+
+Every CLI command must make sense across all distributions. Never add commands, flags, profiles, or configuration for listing, selecting, or switching between accounts or organizations within a session. Use the existing `magic logout` and `magic login` flow to change accounts. Switching workspaces in a browser must never change the target of an existing CLI session.
+
 ## Documentation and copywriting
 
 Do not add caveats to copy anywhere. Things such as "not enabled yet", "not connected yet", et cetera. Copy should always assume that a feature is active.
