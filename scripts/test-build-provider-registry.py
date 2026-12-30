@@ -73,7 +73,10 @@ class LinuxPackageTests(unittest.TestCase):
                         runtime = {
                             'aws': ['aws_bridge.py', 'nitro_eks.py'],
                             'baseten': ['catalog.rs', 'inference.rs'],
+                            'capsulate': ['api.rs', 'guest.rs'],
+                            'createos': ['bootstrap.sh', 'runner.py'],
                             'e2b': ['e2b_bridge.py'],
+                            'exa': ['search.rs'],
                             'gcp': ['sandbox/agent.py', 'sandbox/idle.py'],
                             'modal': ['modal_bridge.py'],
                         }.get(name, ['runtime.py'])

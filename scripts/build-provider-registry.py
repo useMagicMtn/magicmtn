@@ -107,7 +107,8 @@ FROM scratch
 def main():
     toolchain = tomllib.loads((ROOT / 'rust-toolchain.toml').read_text())['toolchain']['channel']
     cargo_build = ['cargo', f'+{toolchain}', 'build', '--release', '--locked']
-    for name in ['aws', 'apple-container', 'baseten', 'e2b', 'gcp', 'microsoft-mxc', 'modal', 'ollama']:
+    for name in ['aws', 'apple-container', 'baseten', 'capsulate', 'createos', 'e2b', 'exa', 'gcp',
+                 'microsoft-mxc', 'modal', 'ollama']:
         provider = provider_source(name)
         metadata = tomllib.loads((provider / 'Cargo.toml').read_text())['package']
         version = metadata['version']
@@ -118,7 +119,7 @@ def main():
             subprocess.run(cargo_build, cwd=source, check=True)
             package(name, version, 'macos', 'aarch64', source / 'target/release' / executable,
                     source / 'LICENSE', protocol)
-        if name in ('aws', 'baseten', 'e2b', 'gcp', 'modal'):
+        if name in ('aws', 'baseten', 'capsulate', 'createos', 'e2b', 'exa', 'gcp', 'modal'):
             build_linux(name, ['x86_64', 'aarch64'])
     build_linux('firecracker', ['x86_64', 'aarch64'])
     print(OUT)

@@ -36,8 +36,26 @@
       ]
     },
     {
+      "name": "createos",
+      "description": "Run agents and commands in isolated Linux microVMs on CreateOS Sandbox. Community provider maintained by CreateOS.",
+      "platforms": [
+        "macos-aarch64",
+        "linux-x86_64",
+        "linux-aarch64"
+      ]
+    },
+    {
       "name": "e2b",
       "description": "Run Linux computers from E2B templates and chat with a model hosted in a separate E2B sandbox.",
+      "platforms": [
+        "macos-aarch64",
+        "linux-x86_64",
+        "linux-aarch64"
+      ]
+    },
+    {
+      "name": "exa",
+      "description": "Search the web with Exa and return ranked sources with titles, URLs, and excerpts for citations.",
       "platforms": [
         "macos-aarch64",
         "linux-x86_64",
