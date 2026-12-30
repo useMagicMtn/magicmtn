@@ -24,7 +24,7 @@ Use a [machine template](../templates.md) to specify which GitHub repositories M
 
 ## Start a cloud coding session
 
-Set up [Pi](../coding-agents/pi.md) or [OpenCode](../coding-agents/opencode.md), then run `/magic new` to open a cloud workspace. Ask your agent to run a test suite, disconnect with **Ctrl+]**, and return later with `/magic view`. The agent keeps working in the sandbox while you're away.
+Set up [Pi](../coding-agents/pi.md) or [OpenCode](../coding-agents/opencode.md), then run `/magic new` to start a cloud computer. Ask your agent to run a test suite, disconnect with **Ctrl+]**, and return later with `/magic view`. The agent keeps working in the sandbox while you're away.
 
 [Watch a Pi session keep working after disconnect](../coding-agents/pi.md#watch-set-up-pi-and-start-a-background-task).
 

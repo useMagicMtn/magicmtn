@@ -37,6 +37,6 @@ Pi session errors are reported in the background. To turn reporting off, add thi
 error-reporting = false
 ```
 
-The preference applies when you create or reconnect to a Pi workspace. It suppresses Pi model, tool, compaction, startup, and unexpected exit reports. Other applications inside the sandbox keep their own error reporting settings.
+The preference applies when you start Pi on a new computer or reconnect to an existing one. It suppresses Pi model, tool, compaction, startup, and unexpected exit reports. Other applications inside the sandbox keep their own error reporting settings.
 
 Reports contain failure categories and session identifiers. They exclude prompts, transcripts, tool arguments and output, credentials, and raw error messages.

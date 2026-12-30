@@ -1,7 +1,7 @@
 {
   "name": "@magicmtn/pi",
   "version": "0.1.0",
-  "description": "MagicMtn workspaces and inference for pi",
+  "description": "MagicMtn computers and inference for Pi",
   "type": "module",
   "files": [
     "index.js",

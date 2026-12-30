@@ -108,7 +108,7 @@ async function prepareResume(ctx, id) {
   try {
     session = await status();
   } catch (error) {
-    // A first attach can still initialize a workspace without a durable session.
+    // A first attach can still initialize a computer without a durable session.
     if (error.message.endsWith("404 Not Found: session not found")) return true;
     throw error;
   }
@@ -172,7 +172,9 @@ async function terminal(ctx, args) {
       .split(/\r?\n/).find((line) => line.startsWith("Error: "));
     const detail = diagnostic?.slice(7).replace(/[\x00-\x1f\x7f-\x9f]/g, "").trim().slice(0, 500)
       || `magic pi attach exited with status ${result.status}`;
-    const error = new Error(`Could not connect to workspace ${args[2]}. ${detail}`);
+    const error = new Error(detail.startsWith("terminal connection lost")
+      ? `Lost the terminal connection to computer ${args[2]}. Use /magic view and choose Resume to reconnect.`
+      : `Could not connect to computer ${args[2]}. ${detail}`);
     error.reported = true; // The CLI reports its own Pi command failures.
     throw error;
   }
@@ -289,7 +291,7 @@ export default function magicmtn(pi) {
     }
   });
   pi.registerCommand("magic", {
-    description: "Open a MagicMtn pi workspace, or configure MagicMtn inference",
+    description: "Open a MagicMtn computer with Pi or configure inference",
     handler: async (args, ctx) => {
       if (ctx.mode !== "tui") throw new Error("/magic requires pi's interactive terminal mode");
       await ctx.waitForIdle();
@@ -297,8 +299,8 @@ export default function magicmtn(pi) {
       const states = new Map();
       let action = args.trim();
       if (["View sandboxes", "View computers"].includes(action)) action = "view";
-      if (["New sandbox", "New computer"].includes(action)) action = "new";
-      if (!["", "default", "inference", "Inference only", "new", "New workspace", "view", "open"].includes(action)) {
+      if (["New computer", "New sandbox", "New workspace"].includes(action)) action = "new";
+      if (!["", "default", "inference", "Inference only", "new", "view", "open"].includes(action)) {
         ctx.ui.notify("Usage: /magic [default|view|new|inference]", "info");
         return;
       }
@@ -326,7 +328,7 @@ export default function magicmtn(pi) {
             const actions = [
               { id: "default", label: defaultLabel },
               { id: "view", label: "View computers" },
-              { id: "new", label: "New workspace" },
+              { id: "new", label: "New computer" },
               { id: "inference", label: "Inference only" },
             ];
             const selected = await select(ctx, `MagicMtn · ${account.user.display_name}`, actions, (item) => item.label, false, states);
@@ -344,7 +346,7 @@ export default function magicmtn(pi) {
               if (model === BACK) { action = ""; continue navigation; }
               if (!model) return;
               await magic(["pi", "defaults", ...(model.id === "__pi_current__" ? ["--use-pi"] : ["--model", model.id])]);
-              ctx.ui.notify(`Workspace defaults saved: ${model.display_name}. Use /magic new to start a workspace, or /magic view to reconnect.`, "info");
+              ctx.ui.notify(`Saved ${model.display_name} as your default model. Use /magic new to start a computer or /magic view to reconnect.`, "info");
               return;
             }
           }
@@ -386,7 +388,7 @@ export default function magicmtn(pi) {
                   ctx.ui.notify("Command recorded. The computer will acknowledge it when it reconnects.", "info");
                   continue;
                 }
-                const confirmation = await select(ctx, `Delete computer ${workspace.id} and its workspace files?`,
+                const confirmation = await select(ctx, `Delete computer ${workspace.id} and its files?`,
                   [{ id: "cancel", label: "Cancel" }, { id: "terminate", label: "Terminate" }], (item) => item.label, false);
                 if (confirmation === BACK || confirmation?.id === "cancel") continue;
                 if (!confirmation) return;
@@ -396,23 +398,23 @@ export default function magicmtn(pi) {
                 continue computers;
               }
             }
-          } else if (!["new", "New workspace"].includes(action)) {
+          } else if (action !== "new") {
             ctx.ui.notify("Usage: /magic [default|view|new|inference]", "info");
             return;
           }
           if (!workspace) {
             catalog ??= await magic(["pi", "catalog"]);
-            if (!catalog.default_image) throw new Error("MagicMtn Canonical must be published and enabled before creating a workspace.");
+            if (!catalog.default_image) throw new Error("MagicMtn Canonical must be published and enabled before creating a computer.");
             const usePi = catalog.defaults.inference_source === "pi" && ctx.model && ctx.model.provider !== "magicmtn";
             const model = catalog.models.find((m) => m.id === catalog.defaults.model_id);
             if (!usePi && !model) throw new Error("No default inference model available. Run /magic default to configure one.");
             const inference = usePi
               ? ["--pi-connection", (await connectPiModel(ctx)).id]
               : ["--model", model.id];
-            ctx.ui.notify(`Starting workspace with ${catalog.default_image.display_name}…`, "info");
+            ctx.ui.notify(`Starting computer with ${catalog.default_image.display_name}…`, "info");
             workspace = await magic(["pi", "create", ...inference]);
           }
-          ctx.ui.notify(`Connecting to workspace ${workspace.id}. Press Ctrl+] to return here and leave the computer running.`, "info");
+          ctx.ui.notify(`Connecting to computer ${workspace.id}. Press Ctrl+] to return here and leave the computer running.`, "info");
           try {
             await terminal(ctx, ["pi", "attach", workspace.id]);
           } finally {
@@ -421,7 +423,7 @@ export default function magicmtn(pi) {
           return;
         } catch (error) {
           const operation = error.attachFailure ? "attach"
-            : ["new", "New workspace"].includes(action) ? "create"
+            : action === "new" ? "create"
             : ["open", "view"].includes(action) ? "resume"
             : action === "restart" ? "restart" : undefined;
           const expected = /cancelled|must be published and enabled|No default inference model/i.test(error.message);

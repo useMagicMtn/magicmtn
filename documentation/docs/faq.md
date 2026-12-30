@@ -45,7 +45,7 @@ For tools connected through MagicMtn's managed gateway, the underlying credentia
 
 ### Will my agent keep working when I disconnect?
 
-Yes. Sessions started in managed cloud workspaces from Pi, OpenCode, or the MagicMtn app can keep running when you disconnect or shut down your computer.
+Yes. When you start a session from Pi, OpenCode, or the MagicMtn app, it can keep running on a cloud computer after you disconnect or shut down your device.
 
 ### What happens to an idle machine?
 
@@ -57,7 +57,7 @@ MagicMtn retains session content for the duration of a task and does not use you
 
 ### Why the emphasis on the Pi harness?
 
-Pi was the first coding harness we integrated. Its extension system lets us add managed workspaces and model selection directly to the terminal workflow. You can also use MagicMtn with [OpenCode](./coding-agents/opencode.md).
+Pi was the first coding harness we integrated. Its extension system lets us add managed computers and model selection directly to the terminal workflow. You can also use MagicMtn with [OpenCode](./coding-agents/opencode.md).
 
 ### Why would I use Pi+MagicMtn instead of just Pi?
 
@@ -67,4 +67,4 @@ You choose which repositories and services the sandbox can access. Grant only th
 
 ### How do I get started with Pi?
 
-Follow the [Pi setup guide](./coding-agents/pi.md) to install the CLI and start your first managed workspace.
+Follow the [Pi setup guide](./coding-agents/pi.md) to install the CLI and start your first managed computer.

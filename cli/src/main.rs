@@ -160,7 +160,7 @@ enum Commands {
     /// Show your signed-in account
     #[command(display_order = 7)]
     Whoami,
-    /// Manage Pi workspaces and inference
+    /// Manage computers running Pi and configure inference
     #[command(display_order = 1)]
     #[command(after_help = examples!(
         "pi list",

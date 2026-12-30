@@ -64,15 +64,15 @@ Run `/magic default` and select **Kimi K3** with **Modal** as the inference prov
 
 MagicMtn starts Pi inside the local VM and routes its model requests to your Modal endpoint.
 
-Ask Pi to work in its isolated workspace:
+Ask Pi to work on the isolated computer.
 
 > Create a Python script in /computer that prints the first 20 Fibonacci numbers, run it, and show me the output.
 
-To go further, [run an isolated test suite](isolated-test-suite.md) for a project in the same workspace.
+To go further, [run an isolated test suite](isolated-test-suite.md) for a project on the same computer.
 
 ## Disconnect and resume
 
-Press **Ctrl+]** to disconnect while Pi keeps running. Use `/magic view` and choose **Resume** to reconnect, or **Terminate** to delete the workspace when finished.
+Press **Ctrl+]** to disconnect while Pi keeps running. Use `/magic view` and choose **Resume** to reconnect, or **Terminate** to delete the computer when finished.
 
 ## Try Modal sandboxes
 
@@ -85,11 +85,11 @@ pi
 
 Keep the same model in `/magic default`. Run `/magic new` and choose **Modal** as the sandbox backend. MagicMtn runs Pi in the Modal sandbox and sends inference requests to the same model endpoint.
 
-Use the same prompt, **Ctrl+]** to disconnect, and `/magic view` to resume or terminate the workspace.
+Use the same prompt, **Ctrl+]** to disconnect, and `/magic view` to resume Pi or terminate the computer.
 
 ## Clean up
 
-Use `/magic view` and choose **Terminate** for each workspace you want to delete. After terminating your workspaces, stop the local server:
+Use `/magic view` and choose **Terminate** for each computer you want to delete. Then stop the local server.
 
 ```sh
 magic server stop

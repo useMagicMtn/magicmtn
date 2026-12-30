@@ -12,7 +12,7 @@ const connection = { id: "7f0b4271-bf76-4de0-8e76-ddd1b0e5ee13", display_name: "
 const model = { id: "5269bd6d-e31d-42e8-812f-989be2bb3e57", display_name: "Model", provider: "fireworks" };
 const workspace = { id: "d215125b-4896-4ca4-a36f-aefdeea095fb", provider: "exe", status: "running", created_at: "2026-10-14" };
 
-async function fixture(t, { image = true, workspaces = [], sessions = [{ state: "running" }], failCreate = false, failAttach = false, interruptAttach = false, removeCliBeforeAttach = false, signedIn = true, local = false, localImages = [{name:"canonical",is_default:true,preparations:[{provider:"modal",ready:true}]}], models = [model], defaults = {} } = {}) {
+async function fixture(t, { image = true, workspaces = [], sessions = [{ state: "running" }], failCreate = false, failAttach = false, lostTerminal = false, interruptAttach = false, removeCliBeforeAttach = false, signedIn = true, local = false, localImages = [{name:"canonical",is_default:true,preparations:[{provider:"modal",ready:true}]}], models = [model], defaults = {} } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "magicmtn-extension-"));
   const log = join(directory, "calls.jsonl");
   writeFileSync(log, "");
@@ -40,8 +40,12 @@ if(args[0]==='mcp' && args[1]==='tools')result=[{name:'sandbox_list',description
 if(args[0]==='mcp' && args[1]==='call'){const input=JSON.parse(fs.readFileSync(0,'utf8'));const value=args[2]==='sandbox_list'?JSON.parse(fs.readFileSync(${JSON.stringify(workspacesPath)},'utf8')):${JSON.stringify(workspace)};result={content:[{type:'text',text:JSON.stringify(value)}],details:{}};}
 if(args[1]==='attach'){
   if(${interruptAttach})process.kill(process.pid,'SIGTERM');
+  if(${lostTerminal}){
+    console.error('Error: terminal connection lost; reconnect to workspace ' + args[2]);
+    process.exit(1);
+  }
   if(${failAttach}){
-    console.error('Connecting workspace…');
+    console.error('Connecting to computer…');
     console.error('Error: server returned 400 Bad Request: computer is not available');
     process.exit(1);
   }
@@ -62,7 +66,7 @@ if(args[1]==='defaults'){const c=JSON.parse(fs.readFileSync(${JSON.stringify(cat
 if(args[1]==='terminate'){const items=JSON.parse(fs.readFileSync(${JSON.stringify(workspacesPath)},'utf8'));fs.writeFileSync(${JSON.stringify(workspacesPath)},JSON.stringify(items.filter(w=>w.id!==args[2])));result={status:'ended'}};
 if(args[1]==='list')result={workspaces:JSON.parse(fs.readFileSync(${JSON.stringify(workspacesPath)},'utf8'))};
 if(args[0]==='images' && args[1]==='list')result={images:${JSON.stringify(localImages)}};
-if(['create','local-create'].includes(args[1])){if(${failCreate}){console.error('Creation uncertain; inspect workspace');process.exit(1)}if(${removeCliBeforeAttach})fs.unlinkSync(process.argv[1]);result=${JSON.stringify(workspace)}}
+if(['create','local-create'].includes(args[1])){if(${failCreate}){console.error('Creation uncertain. Check the computer.');process.exit(1)}if(${removeCliBeforeAttach})fs.unlinkSync(process.argv[1]);result=${JSON.stringify(workspace)}}
 if(args[1]==='inference')result={baseUrl:'https://magic.test/v1/pi/agent',apiKey:'scoped',api:'openai-completions',models:[{...JSON.parse(fs.readFileSync(${JSON.stringify(catalogPath)},'utf8')).models.find(m=>m.id===args[args.indexOf('--model')+1]),name:'Managed model',contextWindow:65536,maxTokens:8192}],expiresIn:86400};
 console.log(JSON.stringify(result));`;
   writeFileSync(join(directory, "magic"), cli, { mode: 0o755 });
@@ -149,7 +153,7 @@ test("signed-in menu shows the account name without authentication options", asy
   assert.ok(!f.menus[0].items.includes("Sign in"));
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "catalog"]]);
   assert.equal(f.menus[0].items[0], "Default (Model)");
-  assert.deepEqual(f.menus[0].items, ["Default (Model)", "View computers", "New workspace", "Inference only"]);
+  assert.deepEqual(f.menus[0].items, ["Default (Model)", "View computers", "New computer", "Inference only"]);
   assert.ok(!f.menus[0].items.includes("Open workspace"));
   assert.ok(!f.menus[0].items.includes("Terminate workspace"));
 });
@@ -221,11 +225,13 @@ test("signed-out menu directs users to the CLI without opening a picker", async 
   assert.deepEqual(f.calls(), [["pi", "account"]]);
   assert.deepEqual(f.notices, [{ message: "Run magic login in your terminal, then use /magic.", type: "info" }]);
 });
-test("creates the default workspace without selection menus and hands the terminal to its real pi", async (t) => {
+test("creates a computer with the default model without selection menus and hands the terminal to its real pi", async (t) => {
   const f = await fixture(t);
   await f.command.handler("new", f.ctx);
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "catalog"], ["pi", "create", "--model", model.id], ["pi", "attach", workspace.id]]);
   assert.deepEqual(f.terminalEvents, ["stop", "start"]);
+  assert.ok(f.notices.some(({ message }) => message.startsWith("Starting computer with ")));
+  assert.ok(f.notices.some(({ message }) => message.startsWith("Connecting to computer ")));
   assert.match(f.statuses.get("magicmtn-workspace"), /Local pi.*disconnected from MagicMtn computer d215125b/);
   assert.deepEqual(f.menus, []);
 });
@@ -240,7 +246,7 @@ test("relay actions are rejected without provisioning or taking over the termina
   assert.deepEqual(f.menus, []);
 });
 
-test("new workspace cannot provision without a MagicMtn model", async (t) => {
+test("new computer cannot provision without a MagicMtn model", async (t) => {
   const f = await fixture(t, { models: [] });
   f.choices.push(0);
   await f.command.handler("new", f.ctx);
@@ -296,6 +302,12 @@ test("an interrupted attach reports the attach operation without terminal output
   assert.deepEqual(f.calls().at(-1), ["pi", "report-error", "--operation", "attach"]);
   assert.match(f.notices.at(-1).message, /magic was interrupted/);
 });
+test("lost terminal suggests reconnecting to the existing computer", async (t) => {
+  const f = await fixture(t, { lostTerminal: true });
+  await f.command.handler("new", f.ctx);
+  assert.equal(f.calls().filter(args => args[1] === "create").length, 1);
+  assert.equal(f.notices.at(-1).message, `Lost the terminal connection to computer ${workspace.id}. Use /magic view and choose Resume to reconnect.`);
+});
 test("an attach rejected by the server shows the CLI error after restoring Pi", async (t) => {
   const f = await fixture(t, { workspaces: [workspace], failAttach: true });
   f.choices.push(0, 0);
@@ -303,7 +315,7 @@ test("an attach rejected by the server shows the CLI error after restoring Pi", 
   assert.deepEqual(f.terminalEvents, ["stop", "start"]);
   assert.deepEqual(f.calls().at(-1), ["pi", "attach", workspace.id]);
   assert.deepEqual(f.notices.at(-1), {
-    message: `Could not connect to workspace ${workspace.id}. server returned 400 Bad Request: computer is not available`,
+    message: `Could not connect to computer ${workspace.id}. server returned 400 Bad Request: computer is not available`,
     type: "error",
   });
 });
@@ -344,14 +356,14 @@ test("Escape closes an empty computer list without provisioning", async (t) => {
   assert.deepEqual(f.menus[0].items, []);
   assert.deepEqual(f.notices, []);
 });
-test("Resume is first and reconnects the selected workspace", async (t) => {
+test("Resume is first and reconnects the selected computer", async (t) => {
   const f = await fixture(t, { workspaces: [workspace] });
   f.choices.push("View computers", 0, (picker) => picker.handleInput("\r"));
   await f.command.handler("", f.ctx);
   assert.equal(f.menus[2].items[0], "Resume");
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "catalog"], ["pi", "list"], ["pi", "status", workspace.id], ["pi", "attach", workspace.id]]);
 });
-test("Resume restarts an exited Pi once and waits for the agent to run in the same workspace", async (t) => {
+test("Resume restarts an exited Pi once and waits for the agent to run in the same computer", async (t) => {
   const f = await fixture(t, { workspaces: [workspace], sessions: [
     { state: "exited", desired_state: "running", generation: 1 },
     { state: "exited", desired_state: "running", generation: 2 },
@@ -383,7 +395,7 @@ test("Resume reports a status failure without trying to start or attach to Pi", 
   assert.deepEqual(f.calls().slice(2), [["pi", "status", workspace.id]]);
   assert.deepEqual(f.notices.at(-1), { type: "error", message: "Could not reach server" });
 });
-test("Resume preserves first attach for a workspace without a session", async (t) => {
+test("Resume preserves first attach for a computer without a session", async (t) => {
   const f = await fixture(t, { workspaces: [workspace], sessions: [
     { error: "Error: server returned 404 Not Found: session not found" },
   ] });
@@ -466,7 +478,7 @@ test("VM footer names its computer and follows inference model changes", (t) => 
   assert.doesNotMatch(render(), /Fireworks|apple-container/);
 });
 
-test("termination uses the existing workspace lifecycle", async (t) => {
+test("termination uses the existing computer lifecycle", async (t) => {
   const f = await fixture(t, { workspaces: [workspace] });
   f.choices.push(0, 1, 1);
   await f.command.handler("view", f.ctx);
@@ -507,7 +519,7 @@ test("authentication commands do not invoke the CLI or take over the terminal", 
 });
 
 for (const [label,command] of [["Stop agent","stop"],["Restart agent","restart"]]) {
- test(`workspace ${command} uses explicit session lifecycle command`, async (t) => {
+ test(`computer ${command} uses explicit session lifecycle command`, async (t) => {
   const f = await fixture(t, {workspaces:[workspace]});
   f.choices.push(0,label,undefined);
   await f.command.handler("view",f.ctx);
@@ -543,7 +555,7 @@ test("inference selection updates Pi's actual current model and keeps the full c
   assert.equal(f.footer(), undefined);
 });
 
-test("inference choice survives a restart without acquiring a grant or creating a workspace", async (t) => {
+test("inference choice survives a restart without acquiring a grant or creating a computer", async (t) => {
   const f = await fixture(t);
   f.choices.push(0);
   await f.command.handler("inference", f.ctx);

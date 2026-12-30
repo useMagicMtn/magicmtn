@@ -2,7 +2,7 @@
 title: Inference only
 ---
 
-Use MagicMtn inference with Pi running on your computer. Pi works with your local files and tools; no workspace sandbox is created.
+Use MagicMtn inference with Pi running on your computer. Pi works with your local files and tools without starting a remote computer.
 
 ## Set up Pi
 

@@ -10,17 +10,17 @@ This example asks Pi to clone, install, and test [Toolz](https://github.com/pyto
 
 ## Before you start
 
-Set up Pi and create a workspace by following one of these guides through **Run MagicMtn-managed Pi**:
+Set up Pi and create a computer by following one of these guides through **Run MagicMtn-managed Pi**:
 
 - [Modal inference + Apple Container VMs](modal-apple-container.md)
 - [Modal inference + Firecracker microVMs](modal-firecracker.md)
 - [Modal sandboxes](modal-apple-container.md#try-modal-sandboxes)
 
-Keep the local server running. In another terminal, find your workspace ID; Pi workspaces show `Pi` in the notes column:
+Keep the local server running. In another terminal, find the computer ID. Look for `Pi` in the notes column.
 
 ```sh
 magic --local computer list
-workspace=<WORKSPACE_ID>
+computer=<COMPUTER_ID>
 ```
 
 ## Run the tests with Pi
@@ -31,16 +31,16 @@ This example uses this prompt:
 Clone https://github.com/pytoolz/toolz into /computer/toolz and check out commit 451af60. Create a .venv and install the checkout with pytest. Run the tests, including doctests, without modifying source or tests or running benchmarks. Save the commit, test log, exit code, and JUnit XML in /computer/toolz-results, then report the totals.
 ```
 
-Attach to Pi in your workspace, then paste the prompt:
+Connect to Pi on the computer and paste the prompt.
 
 ```sh
-magic --local pi attach "$workspace"
+magic --local pi attach "$computer"
 ```
 
 Alternatively, send the prompt from the CLI:
 
 ```sh
-magic --local computer exec "$workspace" -- /bin/sh -lc 'cd /computer && nohup pi -p --no-session "Clone https://github.com/pytoolz/toolz into /computer/toolz and check out commit 451af60. Create a .venv and install the checkout with pytest. Run the tests, including doctests, without modifying source or tests or running benchmarks. Save the commit, test log, exit code, and JUnit XML in /computer/toolz-results, then report the totals." > /computer/toolz-pi.log 2>&1 &'
+magic --local computer exec "$computer" -- /bin/sh -lc 'cd /computer && nohup pi -p --no-session "Clone https://github.com/pytoolz/toolz into /computer/toolz and check out commit 451af60. Create a .venv and install the checkout with pytest. Run the tests, including doctests, without modifying source or tests or running benchmarks. Save the commit, test log, exit code, and JUnit XML in /computer/toolz-results, then report the totals." > /computer/toolz-pi.log 2>&1 &'
 ```
 
 Pi reports the totals when it finishes:
@@ -58,13 +58,13 @@ Totals (doctests included, no source/test/benchmark changes):
 List the results in the container:
 
 ```sh
-magic --local computer exec "$workspace" -- ls -lah /computer/toolz-results | jq -r .stdout
+magic --local computer exec "$computer" -- ls -lah /computer/toolz-results | jq -r .stdout
 ```
 
 Download the results folder as a compressed archive and unpack it:
 
 ```sh
-magic --local computer exec "$workspace" -- /bin/sh -lc 'tar czf - -C /computer toolz-results | base64' \
+magic --local computer exec "$computer" -- /bin/sh -lc 'tar czf - -C /computer toolz-results | base64' \
   | jq -r .stdout | base64 -d | tar xzf -
 ```
 
@@ -77,9 +77,9 @@ Instead of prompting Pi, you can run the commands yourself with `computer exec`.
 Clone, install, and test. Each `computer exec` call must finish within 30 seconds:
 
 ```sh
-magic --local computer exec "$workspace" -- /bin/sh -lc 'git clone https://github.com/pytoolz/toolz.git /computer/toolz && cd /computer/toolz && git checkout 451af60'
-magic --local computer exec "$workspace" -- /bin/sh -lc 'cd /computer/toolz && python3 -m venv .venv && .venv/bin/pip install -q -e . pytest'
-magic --local computer exec "$workspace" -- /bin/sh -lc 'cd /computer/toolz && .venv/bin/python -m pytest -q --doctest-modules toolz/ | tail -n 1' | jq -r .stdout
+magic --local computer exec "$computer" -- /bin/sh -lc 'git clone https://github.com/pytoolz/toolz.git /computer/toolz && cd /computer/toolz && git checkout 451af60'
+magic --local computer exec "$computer" -- /bin/sh -lc 'cd /computer/toolz && python3 -m venv .venv && .venv/bin/pip install -q -e . pytest'
+magic --local computer exec "$computer" -- /bin/sh -lc 'cd /computer/toolz && .venv/bin/python -m pytest -q --doctest-modules toolz/ | tail -n 1' | jq -r .stdout
 ```
 
 ```text
@@ -88,10 +88,10 @@ magic --local computer exec "$workspace" -- /bin/sh -lc 'cd /computer/toolz && .
 
 ## Clean up
 
-Delete the workspace, and stop server:
+Delete the computer and stop the server.
 
 ```sh
-magic --local computer terminate "$workspace" --yes
+magic --local computer terminate "$computer" --yes
 magic server stop
 ```
 

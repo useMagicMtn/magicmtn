@@ -37,16 +37,16 @@ pub enum Commands {
         #[arg(long)]
         use_pi: bool,
     },
-    /// List Pi workspaces as JSON
+    /// List computers running Pi as JSON
     #[command(after_help = examples!("pi list", "pi list | jq -r '.workspaces[].id'"))]
     List,
-    /// Create a workspace using MagicMtn Canonical
+    /// Start Pi on a new computer using MagicMtn Canonical
     #[command(after_help = examples!(
         "pi create --model 9f8e7d6c-2222-4222-8222-222222222222",
         "pi create --pi-connection 5e6f7a8b-3333-4333-8333-333333333333",
     ))]
     Create {
-        /// MagicMtn model registration for workspace inference
+        /// MagicMtn model registration for Pi inference
         #[arg(
             long,
             required_unless_present = "pi_connection",
@@ -59,7 +59,7 @@ pub enum Commands {
         /// Require a specific verified Canonical revision
         #[arg(long)]
         canonical_revision: Option<i64>,
-        /// Select an enabled connection for the workspace's computer
+        /// Select an enabled connection for the computer
         #[arg(long)]
         sandbox_connection_id: Option<Uuid>,
         /// UUID for this creation request (generated automatically if omitted).
@@ -89,16 +89,16 @@ pub enum Commands {
     /// Read durable agent-session status
     #[command(after_help = examples!("pi status 1a2b3c4d-1111-4111-8111-111111111111"))]
     Status { id: Uuid },
-    /// Stop Pi and keep the workspace's computer
+    /// Stop Pi and keep the computer
     #[command(after_help = examples!("pi stop 1a2b3c4d-1111-4111-8111-111111111111"))]
     Stop { id: Uuid },
     /// Explicitly restart the agent using its saved conversation
     #[command(after_help = examples!("pi restart 1a2b3c4d-1111-4111-8111-111111111111"))]
     Restart { id: Uuid },
-    /// Connect your terminal to Pi inside a workspace; Ctrl+] disconnects
+    /// Connect your terminal to Pi on a computer. Press Ctrl+] to disconnect
     #[command(after_help = examples!("pi attach 1a2b3c4d-1111-4111-8111-111111111111"))]
     Attach { id: Uuid },
-    /// Terminate the workspace and delete its computer
+    /// Terminate the computer and delete its files
     #[command(after_help = examples!("pi terminate 1a2b3c4d-1111-4111-8111-111111111111"))]
     Terminate { id: Uuid },
     /// Issue a short-lived, model-scoped provider configuration for the pi extension
@@ -217,7 +217,7 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
             serde_json::to_writer(&mut file, &defaults)?;
             file.flush()?;
             file.as_file().sync_all()?;
-            file.persist(path).context("saving workspace defaults")?;
+            file.persist(path).context("saving Pi defaults")?;
             json!({"saved":true})
         }
         Commands::List => api.request(Method::GET, "v1/pi/workspaces", None).await?,
@@ -229,7 +229,7 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
             idempotency_key,
         } => {
             let key = idempotency_key.unwrap_or_else(Uuid::new_v4);
-            eprintln!("Creating workspace {key}. If interrupted, inspect `magic pi list`; do not create a replacement blindly.");
+            eprintln!("Creating computer {key}. If interrupted, check `magic pi list` before creating another computer.");
             let mut body =
                 json!({"model_id":model,"pi_connection_id":pi_connection,"idempotency_key":key});
             if let Some(revision) = canonical_revision {
@@ -376,11 +376,11 @@ async fn catalog(api: &Api) -> Result<Value> {
 async fn catalog_with_refresh(api: &Api, refresh: bool) -> Result<Value> {
     let mut catalog = crate::model_catalog::catalog(api, refresh).await?;
     let saved = match fs::read(defaults_path(api, &catalog)?) {
-        Ok(bytes) => Some(
-            serde_json::from_slice::<Value>(&bytes).context("invalid saved workspace defaults")?,
-        ),
+        Ok(bytes) => {
+            Some(serde_json::from_slice::<Value>(&bytes).context("invalid saved Pi defaults")?)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error).context("reading workspace defaults"),
+        Err(error) => return Err(error).context("reading Pi defaults"),
     };
     if let Some(saved) = saved {
         if let Some(connection) = saved.get("pi_connection_id") {
@@ -432,7 +432,7 @@ async fn attach(api: &Api, id: Uuid) -> Result<()> {
     terminal(
         api,
         &format!("v1/pi/workspaces/{id}/terminal"),
-        &format!("workspace {id}"),
+        &format!("computer {id}"),
     )
     .await
 }
@@ -668,7 +668,7 @@ mod tests {
     }
 
     #[test]
-    fn creating_a_workspace_requires_a_magicmtn_model() {
+    fn creating_a_computer_requires_a_magicmtn_model() {
         use clap::Parser;
         let args = ["magic", "pi", "create"];
         assert_eq!(

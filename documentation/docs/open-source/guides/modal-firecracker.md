@@ -118,15 +118,15 @@ Pi runs commands and edits files in the sandbox's `/computer` directory. Try thi
 
 > Create a Python script in /computer that prints the first 20 Fibonacci numbers, run it, and show me the output.
 
-To go further, [run an isolated test suite](isolated-test-suite.md) for a project in the same workspace.
+To go further, [run an isolated test suite](isolated-test-suite.md) for a project on the same computer.
 
 ## Disconnect and resume
 
-Press **Ctrl+]** to disconnect while Pi keeps running. Open Pi again, run `/magic view`, select the computer, and choose **Resume** to return to the same workspace and conversation.
+Press **Ctrl+]** to disconnect while Pi keeps running. Open Pi again, run `/magic view`, select the computer, and choose **Resume** to return to the same conversation.
 
 ## Clean up
 
-Save any files you want to keep before choosing **Terminate** in `/magic view`. Termination deletes the sandbox and its workspace files. For Firecracker, it also releases the network slot.
+Save any files you want to keep before choosing **Terminate** in `/magic view`. Termination deletes the computer and its files. For Firecracker, it also releases the network slot.
 
 After terminating your computers, stop the local server.
 

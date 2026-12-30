@@ -8,7 +8,7 @@ Audit a repository for security issues in an isolated container.
 
 This example asks Pi to clone [Toolz](https://github.com/pytoolz/toolz), briefly review its security, and save Markdown findings, then copies the findings to your computer. Modal handles inference; Pi and the repository run inside Apple Container on your Mac.
 
-## Start a workspace
+## Start a computer
 
 Complete the [Modal and Apple Container setup](modal-apple-container.md), then open Pi:
 
@@ -36,22 +36,22 @@ Other minor findings may exist, depending on the LLM used, the project state, et
 
 ## Copy the findings to your computer
 
-Press **Ctrl+]** to disconnect. On your Mac, find your workspace ID; Pi workspaces show `Pi` in the notes column:
+Press **Ctrl+]** to disconnect. On your Mac, find the computer ID. Look for `Pi` in the notes column.
 
 ```sh
 magic --local computer list
-workspace=<WORKSPACE_ID>
+computer=<COMPUTER_ID>
 ```
 
 Copy the findings and read them:
 
 ```sh
-magic --local computer exec "$workspace" -- cat /computer/security-findings.md | jq -r .stdout > security-findings.md
+magic --local computer exec "$computer" -- cat /computer/security-findings.md | jq -r .stdout > security-findings.md
 cat security-findings.md
 ```
 
 ## Clean up
 
-Use `/magic view` to resume the workspace and ask follow-up questions, or choose **Terminate** to delete it after saving the report.
+Use `/magic view` to reconnect to the computer and ask follow-up questions, or choose **Terminate** to delete it after saving the report.
 
 The example output comes from Pi using **Thinking Machines: Inkling NVFP4** through Modal inference, in an Apple Container VM.
