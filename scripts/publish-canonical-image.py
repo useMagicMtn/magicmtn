@@ -128,7 +128,9 @@ def publish_variant(images, tag):
         try:
             for metadata, archive in images:
                 run("podman", "load", "--input", archive)
-                run("podman", "manifest", "add", name, metadata["tag"])
+                # A bare tag can make Podman query a registry on localhost.
+                image_id = metadata["config_digest"].removeprefix("sha256:")
+                run("podman", "manifest", "add", name, "containers-storage:" + image_id)
             index_digest = Path(temporary) / "index.digest"
             run("podman", "manifest", "push", "--all", "--format", "oci", "--digestfile", index_digest,
                 name, "docker://" + REPOSITORY + ":" + tag)

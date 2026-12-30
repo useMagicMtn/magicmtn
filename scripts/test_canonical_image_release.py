@@ -157,6 +157,12 @@ class CanonicalReleaseTests(unittest.TestCase):
                  mock.patch.object(publisher, 'anonymous_manifest', side_effect=registry.__getitem__) as verify:
                 publisher.publish(paths, 'release-test', output)
                 self.assertEqual(verify.call_count, 9)
+                sources = [call.args[-1] for call in commands.call_args_list
+                           if call.args[:3] == ('podman', 'manifest', 'add')]
+                self.assertEqual(sources, [
+                    'containers-storage:' + publisher.inspect_archive(path)[0]['config_digest'].removeprefix('sha256:')
+                    for path in paths
+                ])
                 tags = [call.args[-1] for call in commands.call_args_list if 'push' in call.args]
                 self.assertEqual(tags, [f'docker://{publisher.REPOSITORY}:release-test{suffix}'
                                         for suffix in ('', '-claude', '-codex-claude')])
