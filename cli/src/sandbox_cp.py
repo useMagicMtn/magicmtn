@@ -11,17 +11,27 @@ import tempfile
 def default_directory():
     directory = Path.cwd()
     computer = Path("/computer")
-    if directory in (Path("/"), Path.home()) and computer.is_dir():
+    try:
+        home = Path.home()
+    except RuntimeError:
+        home = None
+    if directory in (Path("/"), home) and computer.is_dir():
         return computer
     return directory
+
+
+def source_path(name):
+    path = Path(name)
+    if path.is_absolute():
+        return path
+    candidate = default_directory() / path
+    return candidate if candidate.is_file() else path
 
 
 def transfer(operation):
     action = operation["action"]
     if action in ("stat", "read"):
-        path = default_directory() / operation["path"]
-        if not path.is_file():
-            path = Path(operation["path"])
+        path = source_path(operation["path"])
         if not path.is_file():
             raise ValueError("source must be a regular file")
         with path.open("rb") as source:

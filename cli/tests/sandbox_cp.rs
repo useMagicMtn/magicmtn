@@ -112,6 +112,49 @@ with tempfile.TemporaryDirectory() as root:
     );
 }
 
+#[test]
+fn downloads_work_without_a_resolvable_home_directory() {
+    let output = Command::new("python3")
+        .args([
+            "-c",
+            r#"
+import os, sys, tempfile
+from pathlib import Path
+from unittest.mock import patch
+namespace = {"__name__": "sandbox_cp_test"}
+exec(sys.argv[1], namespace)
+
+def size(path):
+    return namespace["transfer"]({"action": "stat", "path": str(path)})["size"]
+
+with tempfile.TemporaryDirectory() as root:
+    Path(root, "report.txt").write_bytes(b"report")
+    os.chdir(root)
+    with patch.object(Path, "home", side_effect=RuntimeError("no home directory")):
+        assert size(Path(root, "report.txt")) == 6
+        assert size("report.txt") == 6
+        with patch.object(Path, "cwd", return_value=Path("/")), \
+             patch.object(Path, "is_dir", return_value=True):
+            assert namespace["default_directory"]() == Path("/computer")
+        try:
+            size("missing.txt")
+        except ValueError as error:
+            assert str(error) == "source must be a regular file"
+        else:
+            raise AssertionError("missing.txt")
+    os.chdir("/")
+"#,
+            include_str!("../src/sandbox_cp.py"),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[derive(Clone)]
 struct Remote {
     directory: PathBuf,
