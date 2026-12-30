@@ -2,6 +2,11 @@ name: Publish Canonical image
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_only:
+        description: Publish the images and lock without updating the Cloud sandbox
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
@@ -76,6 +81,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Register the verified amd64 release with MagicMtn Cloud
+        if: ${{ !inputs.publish_only }}
         env:
           PUBLICATION_TOKEN: ${{ secrets.CANONICAL_PUBLICATION_TOKEN }}
         run: |
