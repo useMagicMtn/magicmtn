@@ -126,17 +126,17 @@ fn local_catalog_includes_canonical_without_a_server_runtime_or_cloud_credential
         String::from_utf8_lossy(&output.stderr)
     );
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(value["images"].as_array().unwrap().len(), 1);
-    assert_eq!(value["images"][0]["name"], "canonical");
-    assert_eq!(value["images"][0]["is_default"], true);
-    assert_eq!(
-        value["images"][0]["manifests"].as_object().unwrap().len(),
-        2
-    );
-    assert!(value["images"][0]["preparations"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    let images = value["images"].as_array().unwrap();
+    let names = ["canonical", "canonical-claude", "canonical-codex-claude"];
+    assert_eq!(images.len(), names.len());
+    for (image, name) in images.iter().zip(names) {
+        assert_eq!(image["name"], name);
+        assert_eq!(image["is_default"], name == "canonical");
+        let manifests = image["manifests"].as_object().unwrap();
+        assert!(manifests.contains_key("linux/amd64"));
+        assert!(manifests.contains_key("linux/arm64"));
+        assert!(image["preparations"].as_array().unwrap().is_empty());
+    }
 }
 
 #[test]
