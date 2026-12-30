@@ -1,7 +1,17 @@
 {
   "repository": "ghcr.io/usemagicmtn/canonical",
   "manifests": {
-    "linux/arm64": "sha256:b74087bb0cb72ccf9585274247b7483ae57720094f6e69b2390792e968db4c10",
-    "linux/amd64": "sha256:e1c63e545948a36aaa50e32513c8dea9a69293415586562ef8af645f200cf546"
+    "linux/amd64": "sha256:3a759ebf9ae1f3a9ebb0b7621bbc368f143d6a5d0423f475de1ba8c30d1fea01",
+    "linux/arm64": "sha256:3a8517c3c42ef70124a14217dadefa9fd15387b0d9e241ae2807563ae0f92e89"
+  },
+  "variants": {
+    "canonical-claude": {
+      "linux/amd64": "sha256:8faba604b59077c6b56eb7faab90ca7f0dc8491691240376627daeda02855adf",
+      "linux/arm64": "sha256:cbaaf07f55daf6ab55a03d7273a11737c654ecb83d66cd88ea85700119cd6cd2"
+    },
+    "canonical-codex-claude": {
+      "linux/amd64": "sha256:1bc21e3f28b6d26dbc4c51393614505f0fc713b59d6e77742285056aee98a92f",
+      "linux/arm64": "sha256:6eeb6733470fb4917fa4a582818f2eec3ec885f98b1286a99a8f6c5d50ba2834"
+    }
   }
 }
