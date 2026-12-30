@@ -28,14 +28,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: python3 -m unittest discover -s scripts -p test_canonical_image_release.py
       - run: sudo apt-get update && sudo apt-get install -y podman
-      - name: Build and smoke-test native image
+      - name: Build and smoke-test the three native images
         env:
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
-          python3 scripts/build-canonical-image.py \
-            --platform "linux/$ARCHITECTURE" \
-            --tag "localhost/magicmtn/canonical:$GITHUB_SHA-$ARCHITECTURE" \
-            --output dist/canonical
+          for variant in canonical canonical-claude canonical-codex-claude; do
+            python3 scripts/build-canonical-image.py \
+              --variant "$variant" --platform "linux/$ARCHITECTURE" \
+              --tag "localhost/magicmtn/$variant:$GITHUB_SHA-$ARCHITECTURE" \
+              --output dist/canonical
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: canonical-${{ matrix.architecture }}
@@ -65,8 +67,7 @@ jobs:
       - name: Publish images and verify anonymous access
         run: |
           python3 scripts/publish-canonical-image.py \
-            dist/canonical/canonical-arm64.oci.json \
-            dist/canonical/canonical-amd64.oci.json \
+            dist/canonical/canonical-*.oci.json \
             --tag "release-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 pub type Manifests = BTreeMap<String, Image>;
 
-use crate::image_registry::canonical;
+use crate::image_registry::{bundled_images, BundledImages, CANONICAL_VARIANTS};
 
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
@@ -18,27 +18,34 @@ pub fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"-_".contains(&c))
 }
 
-pub async fn seed(db: &Database) -> Result<()> {
-    let manifests: Manifests = ["linux/arm64", "linux/amd64"]
-        .into_iter()
-        .map(|platform| Ok((platform.to_owned(), canonical(platform)?)))
-        .collect::<Result<_>>()?;
-    sqlx::query("INSERT INTO sandbox_images(name,source,manifests) VALUES('canonical','bundled',?) ON CONFLICT(name) DO NOTHING")
-        .bind(json!(manifests)).execute(&db.pool).await?;
-    Ok(())
+pub fn valid_custom_name(name: &str) -> bool {
+    valid_name(name) && name != "canonical" && !CANONICAL_VARIANTS.contains(&name)
 }
 
-/// Upgrade the default once at server startup. Catalog reads never rebind it.
+pub async fn seed(db: &Database) -> Result<()> {
+    sync_bundled(db, bundled_images()?, false).await
+}
+
+/// Upgrade bundled images once at startup. Preserve user registrations with the same name.
 pub async fn refresh_canonical(db: &Database) -> Result<()> {
-    seed(db).await?;
-    let images: Manifests = ["linux/arm64", "linux/amd64"]
-        .into_iter()
-        .map(|platform| Ok((platform.to_owned(), canonical(platform)?)))
-        .collect::<Result<_>>()?;
-    sqlx::query("UPDATE sandbox_images SET manifests=? WHERE name='canonical'")
-        .bind(json!(images))
-        .execute(&db.pool)
+    sync_bundled(db, bundled_images()?, true).await
+}
+
+async fn sync_bundled(db: &Database, images: BundledImages, refresh: bool) -> Result<()> {
+    let mut transaction = db.pool.begin().await?;
+    for (name, manifests) in images {
+        sqlx::query(
+            "INSERT INTO sandbox_images(name,source,manifests) VALUES(?,'bundled',?)
+             ON CONFLICT(name) DO UPDATE SET manifests=excluded.manifests
+             WHERE ? AND sandbox_images.source='bundled'",
+        )
+        .bind(name)
+        .bind(json!(manifests))
+        .bind(refresh)
+        .execute(&mut *transaction)
         .await?;
+    }
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -52,7 +59,7 @@ pub async fn manifests(db: &Database, name: &str) -> Result<Manifests> {
 }
 
 pub async fn add(db: &Database, name: &str, source: &str, manifests: &Manifests) -> Result<()> {
-    ensure!(valid_name(name) && name != "canonical", "choose an image name using lowercase letters, digits, hyphens, or underscores; canonical is reserved");
+    ensure!(valid_custom_name(name), "invalid or reserved image name");
     ensure!(
         !manifests.is_empty(),
         "image has no supported Linux platform"
@@ -193,6 +200,7 @@ pub async fn resolve_launch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image_registry::canonical;
     use magicmtn_provider_framework::host::Pin;
     use magicmtn_sdk::plugin::{Capabilities, ProviderManifest, SandboxOperation};
 
@@ -250,6 +258,41 @@ mod tests {
             platform: "linux/amd64".into(),
             artifact: "im-test".into(),
         }
+    }
+
+    #[tokio::test]
+    async fn variants_are_selectable_and_preserve_existing_custom_registrations() {
+        let (_dir, db, mut binding) = setup().await;
+        let mut images = bundled_images().unwrap();
+        let mut extra = images["canonical"].clone();
+        extra.get_mut("linux/amd64").unwrap().digest = format!("sha256:{}", "a".repeat(64));
+        for name in CANONICAL_VARIANTS {
+            assert!(!valid_custom_name(name));
+            images.insert(name.to_owned(), extra.clone());
+        }
+        let existing = images["canonical"].clone();
+        sqlx::query("INSERT OR REPLACE INTO sandbox_images(name,source,manifests) VALUES('canonical-claude','example/dev:1',?)")
+            .bind(json!(existing)).execute(&db.pool).await.unwrap();
+        sync_bundled(&db, images, true).await.unwrap();
+        assert_eq!(manifests(&db, "canonical-claude").await.unwrap(), existing);
+        let catalog = list(&db).await.unwrap();
+        let entries = catalog["images"].as_array().unwrap();
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0]["name"], "canonical");
+        assert_eq!(entries[0]["is_default"], true);
+        assert!(entries[1..]
+            .iter()
+            .all(|image| image["is_default"] == false));
+        let name = "canonical-codex-claude";
+        let mut prepared = preparation();
+        prepared.image = extra["linux/amd64"].clone();
+        prepared.configuration.clear();
+        save(&db, name, &binding, &prepared).await.unwrap();
+        let mut template = format!("image:{name}");
+        resolve_launch(&db, &mut binding, &mut template, None)
+            .await
+            .unwrap();
+        assert_eq!(template, format!("image:{}", prepared.image.reference()));
     }
 
     #[tokio::test]

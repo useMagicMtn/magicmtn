@@ -9,31 +9,51 @@ import tarfile
 import uuid
 
 
+VARIANTS = {
+    "canonical": (),
+    "canonical-claude": ("claude",),
+    "canonical-codex-claude": ("claude", "codex"),
+}
+TITLES = {
+    "canonical": "MagicMtn Canonical",
+    "canonical-claude": "MagicMtn Canonical + Claude",
+    "canonical-codex-claude": "MagicMtn Canonical + Codex + Claude",
+}
+
+
+def build_sources(root, variant):
+    context = root / "images/canonical"
+    files = ["Containerfile", ".containerignore"]
+    for agent in ("", *VARIANTS[variant]):
+        files.extend(str(Path(agent) / name) for name in ("package.json", "package-lock.json"))
+    return {name: hashlib.sha256((context / name).read_bytes()).hexdigest() for name in files}
+
+
 def run(*args, **kwargs):
     return subprocess.run(list(args), check=True, **kwargs)
 
 
 def runtime_sources(root):
-    runtime = root / "runtime"
-    files = [
-        *sorted(runtime.glob("*.py")), runtime / "requirements.txt", runtime / "context.md",
-        *sorted(runtime.glob("*.js")), runtime / "install.sh",
-        *sorted((runtime / "harnesses").glob("*.py")), runtime / "harnesses/pi-keybindings.json",
-    ]
-    return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+    # The Canonical build context explicitly lists each packaged runtime file.
+    rules = (root / "images/canonical/.containerignore").read_text().splitlines()
+    files = [line[1:] for line in rules if line.startswith("!runtime/") and line != "!runtime/harnesses"]
+    return {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in files}
 
 
 def main():
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag", default="localhost/magicmtn/sandbox:0.1.0")
+    parser.add_argument("--variant", choices=VARIANTS, default="canonical")
+    parser.add_argument("--tag", help="Local image tag (defaults to localhost/magicmtn/VARIANT:0.1.0)")
     parser.add_argument("--platform", help="For example linux/arm64 or linux/amd64; defaults to native")
     parser.add_argument("--emulated", action="store_true", help="Skip architecture-sensitive smoke checks under QEMU and require native verification before rollout")
     parser.add_argument("--skip-build", action="store_true", help="Smoke-test and export an existing local image")
     parser.add_argument("--output", type=Path, default=root / "dist/images")
     args = parser.parse_args()
+    agents = VARIANTS[args.variant]
+    args.tag = args.tag or f"localhost/magicmtn/{args.variant}:0.1.0"
     context = root / "images/canonical"
-    command = ["podman", "build", "--layers", "--format", "oci", "--tag", args.tag, "--file", str(context / "Containerfile"),
+    command = ["podman", "build", "--layers", "--target", args.variant, "--format", "oci", "--tag", args.tag, "--file", str(context / "Containerfile"),
                "--ignorefile", str(context / ".containerignore")]
     if args.platform:
         command += ["--platform", args.platform]
@@ -53,15 +73,26 @@ def main():
     installed_pi = subprocess.check_output(["podman", "run", *platform_options, "--rm", "--network", "none",
                                             args.tag, "pi", "--version"], text=True).strip()
     assert installed_pi == expected_pi, f"Pi version mismatch: expected {expected_pi}, got {installed_pi}"
-    expected_codex = dependencies["@openai/codex"]
-    installed_codex = subprocess.check_output(["podman", "run", *platform_options, "--rm", "--network", "none",
-                                               args.tag, "codex", "--version"], text=True).strip()
-    assert installed_codex == f"codex-cli {expected_codex}", f"Codex version mismatch: {installed_codex}"
-    if not args.emulated:
-        expected_claude = dependencies["@anthropic-ai/claude-code"]
-        installed_claude = subprocess.check_output(["podman", "run", *platform_options, "--rm", "--network", "none",
-                                                    args.tag, "claude", "--version"], text=True).strip()
-        assert installed_claude == f"{expected_claude} (Claude Code)", f"Claude Code version mismatch: {installed_claude}"
+    for agent, package in (("codex", "@openai/codex"), ("claude", "@anthropic-ai/claude-code")):
+        if agent not in agents:
+            check = f"""
+                if command -v {agent} >/dev/null; then exit 1; fi
+                test ! -L /usr/local/bin/{agent}
+                test ! -e /opt/{agent}
+                test ! -e /opt/pi/node_modules/{package}
+                test ! -e "$HOME/.{agent}"
+            """
+            run("podman", "run", *platform_options, "--rm", "--network", "none", args.tag, "sh", "-ec", check)
+            continue
+        run("podman", "run", *platform_options, "--rm", "--network", "none",
+            args.tag, "sh", "-ec", f"test -x /usr/local/bin/{agent}")
+        if args.emulated and agent == "claude":
+            continue
+        version = json.loads((context / agent / "package.json").read_text())["dependencies"][package]
+        expected = f"codex-cli {version}" if agent == "codex" else f"{version} (Claude Code)"
+        installed = subprocess.check_output(["podman", "run", *platform_options, "--rm", "--network", "none",
+                                             args.tag, agent, "--version"], text=True).strip()
+        assert installed == expected, f"{agent} version mismatch: expected {expected}, got {installed}"
     # No provider credentials or network access are needed for these checks.
     smoke = r'''
 test "$(id -u)" = 10001
@@ -118,13 +149,12 @@ node -e '
 node --check /opt/magicmtn/runtime/errors.js
 node --check /opt/magicmtn/runtime/error-worker.js
 pi --version
-codex --version
-opencode --version
-codex login --help > /tmp/codex-login-help.txt
-grep -q -- '--device-auth' /tmp/codex-login-help.txt
-codex mcp --help > /tmp/codex-mcp-help.txt
-codex mcp list --json
-test "$(stat -c %a "$HOME/.codex")" = 700
+test ! -e /opt/pi/node_modules/@opencode
+test ! -L /usr/local/bin/opencode
+test ! -e /usr/local/bin/opencode
+test ! -e /opt/magicmtn/runtime/harnesses/opencode.py
+test ! -e /opt/magicmtn/runtime/opencode.js
+test ! -e /opt/magicmtn/runtime/opencode-tui.js
 gh --version
 fd --version
 gh help > /tmp/gh-help.txt
@@ -143,8 +173,15 @@ project-venv/bin/python -c 'print("Project virtualenv works")'
 '''
     if args.emulated:
         smoke = smoke.replace("fd --version\n", "").replace("rg 'sandbox smoke test' smoke-repo\n", "")
-        smoke = smoke.replace("opencode --version\n", "")
-    else:
+    if "codex" in agents:
+        smoke += r'''
+codex login --help > /tmp/codex-login-help.txt
+grep -q -- '--device-auth' /tmp/codex-login-help.txt
+codex mcp --help > /tmp/codex-mcp-help.txt
+codex mcp list --json
+test "$(stat -c %a "$HOME/.codex")" = 700
+'''
+    if "claude" in agents and not args.emulated:
         smoke += r'''
 claude auth login --help > /tmp/claude-login-help.txt
 grep -q -- '--claudeai' /tmp/claude-login-help.txt
@@ -194,8 +231,9 @@ grep -q 'smoke:.*Connected' /tmp/claude-mcp-smoke.txt
     finally:
         run("podman", "rm", "--force", name, stdout=subprocess.DEVNULL)
     info = json.loads(subprocess.check_output(["podman", "image", "inspect", args.tag]))[0]
+    assert info["Labels"]["org.opencontainers.image.title"] == TITLES[args.variant], "wrong Canonical variant"
     args.output.mkdir(parents=True, exist_ok=True)
-    archive = args.output / ("canonical-" + info["Architecture"] + ".oci.tar")
+    archive = args.output / (args.variant + "-" + info["Architecture"] + ".oci.tar")
     run("podman", "save", "--format", "oci-archive", "--output", str(archive), args.tag)
     # An image ID identifies its configuration, not the runnable OCI manifest.
     # Take the exact manifest digest from the exported OCI index instead.
@@ -210,13 +248,15 @@ grep -q 'smoke:.*Connected' /tmp/claude-mcp-smoke.txt
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     checksum.update(chunk)
                 assert checksum.hexdigest() == member.name.rsplit("/", 1)[-1], "OCI blob digest mismatch"
+    skips = ["fd", "rg"] if args.emulated else []
+    if args.emulated and "claude" in agents:
+        skips.append("claude")
     metadata = {
         "runtime_sources": runtime_sources(root),
         "tag": args.tag, "platform": info["Os"] + "/" + info["Architecture"],
         "digest": digest, "archive": str(archive), "image_size_bytes": info["Size"], "image_id": info["Id"],
-        "containerfile_sha256": hashlib.sha256((context / "Containerfile").read_bytes()).hexdigest(),
-        "package_lock_sha256": hashlib.sha256((context / "package-lock.json").read_bytes()).hexdigest(),
-        "emulated_smoke_skips": ["fd", "rg", "opencode", "claude"] if args.emulated else [],
+        "variant": args.variant, "build_sources": build_sources(root, args.variant),
+        "emulated_smoke_skips": skips,
     }
     archive.with_suffix(".json").write_text(json.dumps(metadata, indent=2) + "\n")
     print(json.dumps(metadata, indent=2))

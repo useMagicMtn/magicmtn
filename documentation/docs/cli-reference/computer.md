@@ -61,7 +61,7 @@ Local creation uses MagicMtn Canonical by default:
 magic --local computer new
 ```
 
-Canonical includes Python, Node.js, Pi, Codex, Claude Code, OpenCode, Git, Jujutsu, and GitHub CLI. Its exact digest is saved with the computer and retained across restarts. To use a custom image, add `--image alpine:3.24.1`.
+Canonical includes Python, Node.js, Pi, Git, Jujutsu, and GitHub CLI. Its exact digest is saved with the computer and retained across restarts. To use a custom image, add `--image alpine:3.24.1`.
 
 In Canonical, npm waits seven days after publication before selecting a new package version by default. Run `npm config get min-release-age` inside the computer to check the cooldown. To change it for a project, set `min-release-age=14` in the project's `.npmrc` for a two-week cooldown.
 
@@ -74,7 +74,9 @@ id=$(magic computer new --private)
 magic computer ssh "$id"
 ```
 
-Look for `(private)` in the interactive `magic computer list` output. The computer uses the server’s image, network policy and lifetime settings. The default image, Canonical, includes [Codex](../coding-agents/codex.md) and [Claude Code](../coding-agents/claude-code.md). Each agent connects directly to its service using the account you choose in the agent.
+Look for `(private)` in the interactive `magic computer list` output. The computer uses the server’s network policy and lifetime settings.
+
+To use [Claude Code](../coding-agents/claude-code.md), prepare `canonical-claude` and select it with `--image`. For [Codex](../coding-agents/codex.md) and Claude Code together, select `canonical-codex-claude`. Each agent connects directly to its service using the account you choose in the agent.
 
 ## exec
 

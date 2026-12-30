@@ -36,12 +36,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r runtime/requirements.txt
-      - run: |
-          npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-          node node_modules/@opencode/cli/postinstall.mjs
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
         working-directory: images/canonical
+      - name: Install OpenCode for the runtime integration tests
+        run: |
+          npm ci --include=dev --ignore-scripts --no-audit --no-fund
+          node node_modules/@opencode/cli/postinstall.mjs
+        working-directory: runtime
       - run: python3 -m unittest discover -s runtime/tests
       - name: Verify real Pi inference and MCP parity
         run: MAGICMTN_TEST_PI="$GITHUB_WORKSPACE/images/canonical/node_modules/.bin/pi" python3 -m unittest discover -s runtime/tests -p test_environment.py
       - name: Verify real OpenCode workspace and provider routing
-        run: MAGICMTN_TEST_OPENCODE="$GITHUB_WORKSPACE/images/canonical/node_modules/.bin/opencode" python3 -m unittest discover -s runtime/tests -p test_opencode.py
+        run: MAGICMTN_TEST_OPENCODE="$GITHUB_WORKSPACE/runtime/node_modules/.bin/opencode" python3 -m unittest discover -s runtime/tests -p test_opencode.py

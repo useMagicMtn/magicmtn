@@ -1,41 +1,50 @@
 # Release MagicMtn Canonical
 
-Canonical is built from `images/canonical/Containerfile` and published to the public OCI repository `ghcr.io/usemagicmtn/canonical`. It includes pinned Pi, Codex, Claude Code, and OpenCode installations and the [MagicMtn sandbox runtime](../runtime/README.md).
+Build the three images from `images/canonical/Containerfile` and publish them in the same public OCI repository, `ghcr.io/usemagicmtn/canonical`. Canonical includes Pi and the [MagicMtn sandbox runtime](../runtime/README.md). Each subsequent image adds one CLI to the previous image.
+
+| Build target and local name | Added agent | Multi-platform tag             |
+| --------------------------- | ----------- | ------------------------------ |
+| `canonical`                 | Pi          | `release-VERSION`              |
+| `canonical-claude`          | Claude Code | `release-VERSION-claude`       |
+| `canonical-codex-claude`    | Codex       | `release-VERSION-codex-claude` |
 
 ## Release with the CLI
 
-Run **Publish Canonical image** on `main` when updating the image. It builds and smoke-tests Linux ARM64 and AMD64 images on native runners, publishes them to GHCR, verifies anonymous access, and produces a `canonical-image-lock` artifact. Commit that artifact as `core/data/canonical-image.json`.
+Run **Publish Canonical image** on `main`. The workflow builds and smoke-tests each image on native Linux ARM64 and AMD64 runners, publishes the images to GHCR, verifies anonymous access and produces a `canonical-image-lock` artifact. Commit its `canonical-image.json` as `core/data/canonical-image.json`.
 
-Run **Publish CLI binaries** on `main` to release the CLI. It verifies anonymous access to both committed image digests before building. Every CLI binary embeds the same committed lock, keeping release source clean and image selection consistent with Cloud’s pinned source revision.
+Run **Publish CLI binaries** on `main`. The workflow verifies anonymous access to every committed image digest before building. Every CLI binary embeds the same lock. The `manifests` field pins the default Canonical image by platform. The `variants` field pins both additional images by name and platform.
 
-The lock is `core/data/canonical-image.json`. It maps OCI platforms to immutable manifest digests. The local image catalog includes Canonical by default. `magic --local images prepare canonical --provider PROVIDER` selects and prepares the platform supported by that provider. Apple Container uses the host architecture; Modal uses AMD64. Local CLI and MCP creation use the server's default, which is frozen in the sandbox record before the provider launches it. Replaying an existing creation intent retains its saved digest.
+Use `magic --local images prepare canonical-claude --provider PROVIDER` to prepare the Claude image for the platform supported by that provider. Apple Container uses the host architecture. Modal uses AMD64. Omitting the image at creation selects `canonical` by default. Replaying an existing creation intent retains its saved digest.
 
 ## GHCR access
 
-The workflow uses its repository's `GITHUB_TOKEN` with `packages: write`. Set the `canonical` container package under the UseMagicMtn organization to **Public** in GitHub's package settings. Publication verifies access without publisher credentials before emitting the lock; the CLI release depends on successful publication.
+The workflow uses its repository's `GITHUB_TOKEN` with `packages: write`. Set the `canonical` container package under the UseMagicMtn organization to **Public** in GitHub's package settings. Publication verifies access without publisher credentials before emitting the lock.
 
-Release tags contain the source commit, workflow run ID, and attempt. A multi-platform tag identifies both native builds. CLI binaries launch the pinned platform manifests directly.
+Release tags contain the source commit, workflow run ID and attempt. Each multi-platform tag points to both native builds. CLI binaries launch the pinned platform manifests directly.
 
 ## Publish from a release machine
 
-Authenticate Podman to GHCR with a publisher credential that has `write:packages`. Build each architecture on a native host:
+Authenticate Podman to GHCR with a publisher credential that has `write:packages`. Run the following commands on each native host. Use `arch=arm64` on ARM64 and `arch=amd64` on AMD64.
 
 ```sh
-python3 scripts/build-canonical-image.py \
-  --platform linux/arm64 --tag localhost/magicmtn/canonical:release-arm64 \
-  --output dist/canonical
+arch=arm64
+for variant in canonical canonical-claude canonical-codex-claude; do
+  python3 scripts/build-canonical-image.py \
+    --variant "$variant" --platform "linux/$arch" \
+    --tag "localhost/magicmtn/$variant:release-$arch" \
+    --output dist/canonical || exit 1
+done
 ```
 
-Use `linux/amd64` and `release-amd64` on the AMD64 host. Collect both OCI archives and metadata files into `dist/canonical`, then publish:
+Collect the six OCI archives and their metadata files in `dist/canonical`. Replace `VERSION` with a unique release identifier.
 
 ```sh
 python3 scripts/publish-canonical-image.py \
-  dist/canonical/canonical-arm64.oci.json \
-  dist/canonical/canonical-amd64.oci.json \
+  dist/canonical/canonical-*.oci.json \
   --tag release-VERSION
 ```
 
-The publisher validates the archives and source hashes before uploading. It writes the lock atomically after both platform images and their index pass anonymous manifest verification. Commit the resulting lock to select that image release for development, CI, and production CLI builds.
+The publisher validates every archive and its source hashes before uploading. It writes the lock atomically after all six platform manifests and three indexes pass anonymous verification. Commit the resulting lock to select the release for CLI builds.
 
 ## Custom images and providers
 
@@ -47,7 +56,7 @@ magic --local images prepare my-dev --provider modal
 magic --local computer new --image my-dev --provider modal
 ```
 
-The source tag is resolved once to immutable platform manifests. Preparation imports and validates the selected platform on the provider, saves its artifact ID locally, and reuses it on repeated calls. Prepared records are scoped to the connection, configuration generation, provider binary, platform, and digest. Canonical is refreshed when the local server starts with a new bundled release; existing sandbox records keep their launch image and provider configuration.
+The source tag is resolved once to immutable platform manifests. Preparation imports and validates the selected platform on the provider, saves its artifact ID locally, and reuses it on repeated calls. Prepared records are scoped to the connection, configuration generation, provider binary, platform, and digest. The local server refreshes bundled images at startup. Existing sandbox records keep their launch image and provider configuration.
 
 Custom images provide Python, Pi, `/bin/sh`, an executable `/usr/local/bin/magicmtn-sandbox-agent`, and a `sandbox` user with UID and GID 10001 that can write to `/computer`. Build your image independently using [runtime/install.sh](../runtime/install.sh); editing or extending Canonical is optional. A preparation failure leaves the image unavailable for named-image launches.
 

@@ -2,12 +2,9 @@
   "name": "magicmtn-canonical-sandbox",
   "version": "0.1.0",
   "private": true,
-  "description": "Pinned Pi, Codex, Claude Code, and OpenCode installations for the canonical MagicMtn sandbox image",
+  "description": "Pinned Pi installation for the MagicMtn Canonical sandbox",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.311",
     "@earendil-works/pi-coding-agent": "1.12.0",
-    "@openai/codex": "0.169.0",
-    "@opencode/cli": "2.3.2",
     "glob": "14.0.6",
     "minimatch": "11.0.9"
   },

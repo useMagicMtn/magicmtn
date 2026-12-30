@@ -1,6 +1,6 @@
 # MagicMtn sandbox runtime
 
-Inside a MagicMtn Canonical computer, the runtime starts a managed Pi or OpenCode session, connects the user's terminal to it, and gives the coding agent access to the selected model and account integrations. Pi and OpenCode each run their own agent loop.
+The sandbox runtime connects the user's terminal to a managed coding agent and gives it access to the selected model and account integrations. MagicMtn Canonical includes the Pi adapter. Images that include OpenCode and its adapter can also run managed OpenCode sessions.
 
 ## Session supervisor
 

@@ -18,7 +18,7 @@ If OpenCode is already running, restart it to load the integration. Type `/magic
 
 ## Create a workspace
 
-Run `/magic new` to create and enter a managed workspace. OpenCode starts in `/computer` on MagicMtn Canonical. Use `/magic default` to choose the model for new workspaces. For a connected API-key provider, use `/magic connected` to choose its model for a new workspace.
+Use a workspace image that includes OpenCode and its MagicMtn adapter. Run `/magic new` to create and enter a managed workspace. OpenCode starts in `/computer`. Use `/magic default` to choose the model for new workspaces. For a connected API-key provider, use `/magic connected` to choose its model for a new workspace.
 
 Clone your project inside the sandbox. Use the [GitHub integration](../integrations/github.md) to access your repositories, and ask OpenCode to discover tools from your [connected MCP services](../mcp.md).
 

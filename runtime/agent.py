@@ -3,12 +3,13 @@
 
 Only scoped runtime identities enter this supervisor. Long-lived upstream secrets
 remain in trusted services, and integration requests go through the GitHub
-gateway. Packaged adapters configure Pi and OpenCode.
+gateway. Each image supplies its supported agent adapters.
 """
 import base64
 import collections
 import fcntl
 import hashlib
+from importlib.util import find_spec
 import json
 import os
 import pathlib
@@ -26,7 +27,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from harnesses.opencode import OpenCodeHarness
 from harnesses.pi import PiHarness
 import environment as sandbox_environment
 
@@ -69,8 +69,12 @@ class Supervisor:
 
     def configure(self):
         harness = self.config.get("harness", "pi")
-        adapter = {"pi": PiHarness, "opencode": OpenCodeHarness}.get(harness)
-        if adapter is None:
+        if harness == "pi":
+            adapter = PiHarness
+        elif harness == "opencode" and find_spec("harnesses.opencode") is not None:
+            from harnesses.opencode import OpenCodeHarness
+            adapter = OpenCodeHarness
+        else:
             raise ValueError("harness adapter is not installed in this image")
         return adapter(self.directory, self.config, self.id, atomic_json)
 

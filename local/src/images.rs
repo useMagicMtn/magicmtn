@@ -49,7 +49,7 @@ pub async fn catalog(directory: &FilePath) -> Result<Value> {
 
 pub async fn add(directory: &FilePath, name: &str, source: &str) -> Result<Value> {
     ensure!(
-        sandbox_images::valid_name(name) && name != "canonical",
+        sandbox_images::valid_custom_name(name),
         "invalid or reserved image name"
     );
     let manifests = resolve(source).await?;
@@ -519,8 +519,14 @@ mod tests {
             .await
             .unwrap();
         let catalog = catalog(directory.path()).await.unwrap();
-        assert_eq!(catalog["images"].as_array().unwrap().len(), 2);
-        assert_eq!(catalog["images"][1]["manifests"], json!(expected));
+        let custom = catalog["images"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|image| image["name"] == "my-dev")
+            .collect::<Vec<_>>();
+        assert_eq!(custom.len(), 1);
+        assert_eq!(custom[0]["manifests"], json!(expected));
         server.abort();
         // Listing the saved catalog never revisits its registry.
         assert_eq!(self::catalog(directory.path()).await.unwrap(), catalog);
@@ -551,13 +557,11 @@ mod tests {
         )
         .await
         .is_err());
-        assert_eq!(
-            catalog(directory.path()).await.unwrap()["images"]
-                .as_array()
-                .unwrap()
-                .len(),
-            1
-        );
+        assert!(catalog(directory.path()).await.unwrap()["images"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|image| image["source"] == "bundled"));
         server.abort();
     }
 

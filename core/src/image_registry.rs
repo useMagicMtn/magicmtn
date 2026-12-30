@@ -14,32 +14,69 @@ use chrono::{DateTime, Utc};
 use magicmtn_sdk::image_registry::Image;
 use serde::Serialize;
 use sqlx::{FromRow, PgPool};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// The Canonical image release bundled with this version of MagicMtn.
-/// CLI releases embed a new lock only after verifying anonymous registry pulls.
-pub fn canonical(platform: &str) -> anyhow::Result<Image> {
+pub(crate) const CANONICAL_VARIANTS: [&str; 2] = ["canonical-claude", "canonical-codex-claude"];
+pub(crate) type BundledImages = BTreeMap<String, BTreeMap<String, Image>>;
+
+/// Releases before the split have only the default image's platform digests.
+pub(crate) fn bundled_images() -> anyhow::Result<BundledImages> {
+    parse_release(include_str!("../data/canonical-image.json"))
+}
+
+fn parse_release(data: &str) -> anyhow::Result<BundledImages> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Release {
         repository: String,
-        manifests: std::collections::BTreeMap<String, String>,
+        manifests: BTreeMap<String, String>,
+        variants: Option<BTreeMap<String, BTreeMap<String, String>>>,
     }
-    let release: Release = serde_json::from_str(include_str!("../data/canonical-image.json"))?;
-    let digest = release
-        .manifests
+    let release: Release = serde_json::from_str(data)?;
+    if let Some(variants) = &release.variants {
+        anyhow::ensure!(
+            variants.keys().map(String::as_str).eq(CANONICAL_VARIANTS),
+            "incomplete Canonical variants"
+        );
+    }
+    let mut images = release.variants.unwrap_or_default();
+    images.insert("canonical".into(), release.manifests);
+    let mut bundled = BundledImages::new();
+    for (name, manifests) in images {
+        anyhow::ensure!(
+            manifests
+                .keys()
+                .map(String::as_str)
+                .eq(["linux/amd64", "linux/arm64"]),
+            "incomplete Canonical platforms for {name}"
+        );
+        let platforms = bundled.entry(name).or_default();
+        for (platform, digest) in manifests {
+            anyhow::ensure!(
+                digest
+                    .strip_prefix("sha256:")
+                    .is_some_and(|hash| hash.len() == 64
+                        && hash.bytes().all(|byte| byte.is_ascii_hexdigit())),
+                "invalid Canonical image digest"
+            );
+            platforms.insert(
+                platform,
+                Image {
+                    repository: release.repository.clone(),
+                    digest,
+                },
+            );
+        }
+    }
+    Ok(bundled)
+}
+
+pub fn canonical(platform: &str) -> anyhow::Result<Image> {
+    bundled_images()?["canonical"]
         .get(platform)
-        .ok_or_else(|| anyhow::anyhow!("MagicMtn Canonical has no image for {platform}"))?;
-    anyhow::ensure!(
-        digest.strip_prefix("sha256:").is_some_and(
-            |hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
-        ),
-        "invalid Canonical image digest"
-    );
-    Ok(Image {
-        repository: release.repository,
-        digest: digest.clone(),
-    })
+        .cloned()
+        .ok_or_else(|| anyhow::anyhow!("MagicMtn Canonical has no image for {platform}"))
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -66,6 +103,31 @@ pub struct ImageList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_base_only_releases_and_complete_variant_sets() {
+        let manifests = |digit: &str| {
+            serde_json::json!({
+                "linux/amd64": format!("sha256:{}", digit.repeat(64)),
+                "linux/arm64": format!("sha256:{}", digit.repeat(64)),
+            })
+        };
+        let mut lock = serde_json::json!({
+            "repository": "registry.example.com/canonical", "manifests": manifests("1")
+        });
+        assert_eq!(parse_release(&lock.to_string()).unwrap().len(), 1);
+        lock["variants"] = serde_json::json!({"canonical-claude": manifests("2")});
+        assert!(parse_release(&lock.to_string()).is_err());
+        lock["variants"]["canonical-codex-claude"] = manifests("3");
+        let images = parse_release(&lock.to_string()).unwrap();
+        assert_eq!(images.len(), 3);
+        assert_eq!(
+            images["canonical-codex-claude"]["linux/amd64"].digest,
+            manifests("3")["linux/amd64"]
+        );
+        lock["variants"]["canonical-claude"]["linux/arm64"] = "latest".into();
+        assert!(parse_release(&lock.to_string()).is_err());
+    }
 
     #[test]
     fn public_image_omits_launch_reference() {

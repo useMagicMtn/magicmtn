@@ -8,12 +8,14 @@ Use your Claude subscription on a local or self-hosted MagicMtn computer. You si
 
 ## Connect to MagicMtn
 
-For a team workspace, [sign in from your workstation](../cli-reference/login.md#magicmtn-enterprise) with a member or administrator account. Ask the operator to prepare MagicMtn Canonical and allow outbound access to Anthropic.
+For a team workspace, [sign in from your workstation](../cli-reference/login.md#magicmtn-enterprise) with a member or administrator account. Ask the operator to prepare [MagicMtn Canonical + Claude](../cli-reference/images.md#list-local-images) and allow outbound access to Anthropic.
 
 For a local Mac, [start the server](../cli-reference/server.md#start) with Apple Container. Leave it running and prepare the image in another terminal.
 
 ```sh
-magic images prepare canonical --provider apple-container
+magic images prepare \
+  canonical-claude \
+  --provider apple-container
 ```
 
 ## Create a sandbox and sign in
@@ -21,7 +23,8 @@ magic images prepare canonical --provider apple-container
 Create a [private computer](../cli-reference/computer.md#private-computers) and start Claude Code.
 
 ```sh
-id=$(magic computer new --private)
+id=$(magic computer new --private \
+  --image canonical-claude)
 magic computer ssh "$id" --agent claude
 ```
 

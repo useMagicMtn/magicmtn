@@ -19,6 +19,12 @@ REPOSITORY = "ghcr.io/usemagicmtn/canonical"
 LOCK = ROOT / "core/data/canonical-image.json"
 
 
+spec = importlib.util.spec_from_file_location("canonical_builder", ROOT / "scripts/build-canonical-image.py")
+builder = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(builder)
+PLATFORMS = {"linux/amd64", "linux/arm64"}
+
+
 def run(*args):
     subprocess.run(list(map(str, args)), check=True)
 
@@ -30,16 +36,14 @@ def inspect_archive(metadata_path):
     if platform not in ("linux/amd64", "linux/arm64") or metadata["emulated_smoke_skips"]:
         raise ValueError("Canonical releases require native smoke tests on both architectures")
     # Check that the image was tested against these exact runtime/build sources.
-    spec = importlib.util.spec_from_file_location("canonical_builder", ROOT / "scripts/build-canonical-image.py")
-    builder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(builder)
+    variant = metadata.get("variant")
+    if variant not in builder.VARIANTS:
+        raise ValueError("unknown Canonical image variant")
     expected = builder.runtime_sources(ROOT)
     if metadata["runtime_sources"] != expected:
         raise ValueError("runtime sources differ from the smoke-tested image")
-    for key, relative in (("containerfile_sha256", "images/canonical/Containerfile"),
-                          ("package_lock_sha256", "images/canonical/package-lock.json")):
-        if metadata[key] != hashlib.sha256((ROOT / relative).read_bytes()).hexdigest():
-            raise ValueError("image build sources differ from the smoke-tested image")
+    if metadata.get("build_sources") != builder.build_sources(ROOT, variant):
+        raise ValueError("image build sources differ from the smoke-tested image")
     with tarfile.open(archive) as layout:
         index = json.load(layout.extractfile("index.json"))
         if len(index["manifests"]) != 1 or index["manifests"][0]["digest"] != metadata["digest"]:
@@ -57,6 +61,8 @@ def inspect_archive(metadata_path):
         configuration = json.load(blob(manifest["config"]))
         if configuration["os"] + "/" + configuration["architecture"] != platform:
             raise ValueError("archive platform differs from native smoke-test metadata")
+        if configuration["config"]["Labels"]["org.opencontainers.image.title"] != builder.TITLES[variant]:
+            raise ValueError("archive variant differs from native smoke-test metadata")
         for layer in manifest["layers"]:
             blob(layer).close()
         for member in layout.getmembers():
@@ -67,11 +73,13 @@ def inspect_archive(metadata_path):
                     checksum.update(chunk)
                 if checksum.hexdigest() != member.name.rsplit("/", 1)[-1]:
                     raise ValueError("OCI blob checksum mismatch")
-    return metadata, archive
+    return {**metadata, "config_digest": manifest["config"]["digest"]}, archive
 
 
 def anonymous_manifest(digest):
     """Verify that a new installation can retrieve the immutable public image."""
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError("invalid published digest")
     scope = "repository:usemagicmtn/canonical:pull"
     query = urllib.parse.urlencode({"service": "ghcr.io", "scope": scope})
     try:
@@ -87,54 +95,76 @@ def anonymous_manifest(digest):
         raise RuntimeError("Set the GHCR canonical package visibility to Public, then retry publication") from error
     if "sha256:" + hashlib.sha256(manifest).hexdigest() != digest:
         raise ValueError("public registry manifest digest differs")
+    return json.loads(manifest)
 
 
 def verify_lock(path=LOCK):
     value = json.loads(path.read_text())
-    if (set(value) != {"repository", "manifests"} or value["repository"] != REPOSITORY
-            or set(value["manifests"]) != {"linux/arm64", "linux/amd64"}):
+    # Existing releases have just the base entry. A new release always includes both variants.
+    if (set(value) not in ({"repository", "manifests"}, {"repository", "manifests", "variants"})
+            or value["repository"] != REPOSITORY):
         raise ValueError("invalid Canonical image lock")
-    digests = list(value["manifests"].values())
+    variants = value.get("variants", {})
+    if "variants" in value and set(variants) != set(builder.VARIANTS) - {"canonical"}:
+        raise ValueError("incomplete Canonical variants")
+    releases = [value["manifests"], *variants.values()]
+    if any(set(manifests) != PLATFORMS for manifests in releases):
+        raise ValueError("incomplete Canonical platforms")
+    digests = [digest for manifests in releases for digest in manifests.values()]
     if any(not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest) for digest in digests):
         raise ValueError("invalid Canonical image lock digest")
+    if len(set(digests)) != len(digests):
+        raise ValueError("Canonical images must have distinct digests")
     for digest in digests:
         anonymous_manifest(digest)
     print("Verified the committed Canonical images are publicly available.")
 
 
-def publish(metadata_paths, tag, output):
-    # Validate every artifact before publishing any of them.
-    images = [inspect_archive(path) for path in metadata_paths]
-    if len(images) != 2 or {metadata["platform"] for metadata, _ in images} != {"linux/arm64", "linux/amd64"}:
-        raise ValueError("provide one native image for each supported platform")
-    manifests = {}
+def publish_variant(images, tag):
+    """Publish one tag and pin the two platform digests from the resulting OCI index."""
+    name = "localhost/magicmtn-canonical-" + uuid.uuid4().hex
     with tempfile.TemporaryDirectory(prefix="magicmtn-canonical-") as temporary:
-        for metadata, archive in images:
-            run("podman", "load", "--input", archive)
-            architecture = metadata["platform"].split("/")[1]
-            digest_path = Path(temporary) / (architecture + ".digest")
-            run("podman", "push", "--format", "oci", "--digestfile", digest_path,
-                metadata["tag"], "docker://" + REPOSITORY + ":" + tag + "-" + architecture)
-            digest = digest_path.read_text().strip()
-            if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-                raise ValueError("invalid published digest")
-            anonymous_manifest(digest)
-            manifests[metadata["platform"]] = digest
-        name = "localhost/magicmtn-canonical-" + uuid.uuid4().hex
         run("podman", "manifest", "create", name)
         try:
-            for platform, digest in sorted(manifests.items()):
-                run("podman", "manifest", "add", name, "docker://" + REPOSITORY + "@" + digest)
+            for metadata, archive in images:
+                run("podman", "load", "--input", archive)
+                run("podman", "manifest", "add", name, metadata["tag"])
             index_digest = Path(temporary) / "index.digest"
             run("podman", "manifest", "push", "--all", "--format", "oci", "--digestfile", index_digest,
                 name, "docker://" + REPOSITORY + ":" + tag)
-            anonymous_manifest(index_digest.read_text().strip())
+            index = anonymous_manifest(index_digest.read_text().strip())
         finally:
             run("podman", "manifest", "rm", name)
+
+    manifests = {item["platform"]["os"] + "/" + item["platform"]["architecture"]: item["digest"]
+                 for item in index["manifests"]}
+    if len(index["manifests"]) != len(PLATFORMS) or set(manifests) != PLATFORMS:
+        raise ValueError("published index has incorrect platforms")
+    for metadata, _ in images:
+        # Registry compression may change layer digests, but the config pins
+        # every uncompressed layer and every runtime setting.
+        manifest = anonymous_manifest(manifests[metadata["platform"]])
+        if manifest["config"]["digest"] != metadata["config_digest"]:
+            raise ValueError("published configuration differs from smoke-tested image")
+    return manifests
+
+
+def publish(metadata_paths, tag, output):
+    # Validate every artifact before uploading any of them.
+    images = [inspect_archive(path) for path in metadata_paths]
+    expected = {(name, platform) for name in builder.VARIANTS for platform in PLATFORMS}
+    actual = {(m["variant"], m["platform"]) for m, _ in images}
+    if len(images) != len(expected) or actual != expected:
+        raise ValueError("provide one native archive per Canonical variant and platform")
+    releases = {}
+    for variant in builder.VARIANTS:
+        group = [(m, archive) for m, archive in images if m["variant"] == variant]
+        releases[variant] = publish_variant(group, tag + variant.removeprefix("canonical"))
+    lock = {"repository": REPOSITORY, "manifests": releases.pop("canonical"), "variants": releases}
     output.parent.mkdir(parents=True, exist_ok=True)
     # The completed lock is the release commit point. Existing locks survive failures.
     with tempfile.NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as handle:
-        json.dump({"repository": REPOSITORY, "manifests": manifests}, handle, indent=2)
+        json.dump(lock, handle, indent=2)
         handle.write("\n")
         candidate = Path(handle.name)
     candidate.replace(output)

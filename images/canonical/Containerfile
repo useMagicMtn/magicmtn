@@ -2,16 +2,7 @@
 FROM docker.io/library/node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS pi
 WORKDIR /opt/pi
 COPY images/canonical/package.json images/canonical/package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
-    && case "$(uname -m)" in \
-        aarch64) package=cli-linux-arm64-musl; claude_arch=arm64 ;; \
-        x86_64) package=cli-linux-x64-baseline-musl; claude_arch=x64 ;; \
-        *) exit 1 ;; \
-    esac \
-    && install -m 0755 "node_modules/@opencode/$package/bin/opencode" node_modules/@opencode/cli/bin/opencode.exe \
-    && test -x "node_modules/@anthropic-ai/claude-code-linux-$claude_arch-musl/claude" \
-    && ln -sf "../@anthropic-ai/claude-code-linux-$claude_arch-musl/claude" node_modules/.bin/claude \
-    && rm -rf node_modules/@opencode/cli-linux-*
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 # npm 11.21.3 still bundles affected versions of glob and minimatch.
 RUN npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund \
@@ -32,10 +23,27 @@ RUN npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund \
     && mkdir -p @isaacs \
     && cp -R /opt/pi/node_modules/@isaacs/nonrecursive-glob-match @isaacs/
 
-FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM pi AS claude-cli
+WORKDIR /opt/claude
+COPY images/canonical/claude/package.json images/canonical/claude/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && case "$(uname -m)" in \
+        aarch64) claude_arch=arm64 ;; \
+        x86_64) claude_arch=x64 ;; \
+        *) exit 1 ;; \
+    esac \
+    && test -x "node_modules/@anthropic-ai/claude-code-linux-$claude_arch-musl/claude" \
+    && ln -sf "../@anthropic-ai/claude-code-linux-$claude_arch-musl/claude" node_modules/.bin/claude
+
+FROM pi AS codex-cli
+WORKDIR /opt/codex
+COPY images/canonical/codex/package.json images/canonical/codex/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS base
 LABEL org.opencontainers.image.source="https://github.com/UseMagicMtn/magicmtn" \
-      org.opencontainers.image.title="MagicMtn canonical sandbox" \
-      org.opencontainers.image.description="Alpine sandbox with Python, Pi, Codex, Claude Code, OpenCode, Jujutsu, and GitHub CLI" \
+      org.opencontainers.image.title="MagicMtn Canonical" \
+      org.opencontainers.image.description="Alpine sandbox with Python, Pi, Jujutsu, and GitHub CLI" \
       org.opencontainers.image.version="0.1.0"
 # Alpine's Node links to the system OpenSSL and picks up apk security updates.
 RUN apk upgrade --no-cache \
@@ -61,11 +69,6 @@ RUN ln -s /usr/bin/node /usr/local/bin/node \
     && ln -s /opt/yarn-v1.22.22/bin/yarn /usr/local/bin/yarn \
     && ln -s yarn /usr/local/bin/yarnpkg \
     && ln -s /opt/pi/node_modules/.bin/pi /usr/local/bin/pi \
-    && ln -s /opt/pi/node_modules/.bin/codex /usr/local/bin/codex \
-    && ln -s /opt/pi/node_modules/.bin/claude /usr/local/bin/claude \
-    && ln -s /opt/pi/node_modules/.bin/opencode /usr/local/bin/opencode \
-    && mkdir -m 0700 /home/sandbox/.codex \
-    && chown sandbox:sandbox /home/sandbox/.codex \
     && sh /opt/magicmtn/runtime/install.sh
 ENV HOME=/home/sandbox \
     VIRTUAL_ENV=/opt/venv \
@@ -77,3 +80,24 @@ WORKDIR /computer
 ENTRYPOINT ["/sbin/tini", "--"]
 # Providers create the sandbox once and execute commands (including pi) inside it.
 CMD ["sleep", "infinity"]
+
+FROM base AS canonical-claude
+LABEL org.opencontainers.image.title="MagicMtn Canonical + Claude" \
+      org.opencontainers.image.description="MagicMtn Canonical with Claude Code"
+COPY --from=claude-cli /opt/claude /opt/claude
+USER root
+RUN ln -s /opt/claude/node_modules/.bin/claude /usr/local/bin/claude
+USER 10001:10001
+
+FROM canonical-claude AS canonical-codex-claude
+LABEL org.opencontainers.image.title="MagicMtn Canonical + Codex + Claude" \
+      org.opencontainers.image.description="MagicMtn Canonical with Codex and Claude Code"
+COPY --from=codex-cli /opt/codex /opt/codex
+USER root
+RUN ln -s /opt/codex/node_modules/.bin/codex /usr/local/bin/codex \
+    && mkdir -m 0700 /home/sandbox/.codex \
+    && chown sandbox:sandbox /home/sandbox/.codex
+USER 10001:10001
+
+# Keep the unqualified build on the same image as the default sandbox.
+FROM base AS canonical

@@ -70,6 +70,13 @@ class SupervisorTests(unittest.TestCase):
         self.env.stop()
         self.directory.cleanup()
 
+    def test_opencode_requires_an_image_with_the_adapter(self):
+        self.config["harness"] = "opencode"
+        with patch.object(agent, "find_spec", return_value=None):
+            with self.assertRaisesRegex(ValueError, "adapter is not installed"):
+                self.supervisor.configure()
+        self.assertEqual(self.supervisor.configure().command()[0], "opencode")
+
     def test_startup_failure_reports_only_structured_state(self):
         self.offline = False
         with patch.object(self.supervisor, "start_child", side_effect=OSError("secret path")):

@@ -18,7 +18,15 @@ With MagicMtn Cloud selected, sign in with `magic login` first. The command list
 magic --local images list
 ```
 
-Use `--local` to select the local catalog explicitly. After `magic server start` selects your deployment, `magic images list` uses that catalog automatically. Listing works without a running server or signing in. It lists the local deployment's registered images and preparation status per provider. Canonical is included as the default; container runtime dependencies are outside this catalog. Use `--format json` for machine-readable output.
+Use `--local` to list registered images and their preparation status for each provider. This works without starting the server or signing in. After `magic server start` selects your deployment, `magic images list` uses that catalog automatically. Use `--format json` for machine-readable output.
+
+Choose the image with the agents you need. All three include the same development tools and MagicMtn runtime.
+
+| Image                    | Included agents        |
+| ------------------------ | ---------------------- |
+| `canonical` (default)    | Pi                     |
+| `canonical-claude`       | Pi, Claude Code        |
+| `canonical-codex-claude` | Pi, Codex, Claude Code |
 
 ## Prepare an image
 
